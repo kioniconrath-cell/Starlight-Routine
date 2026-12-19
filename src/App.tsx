@@ -626,8 +626,33 @@ export default function App() {
         </header>
       )}
 
+      {/* Mobile Navigation Bar (tucked neatly under header so bottom-right badges never cover buttons) */}
+      {isReady && (
+        <nav
+          aria-label="Mobile navigation"
+          className="md:hidden sticky top-0 z-30 w-full flex items-center gap-1 px-2 py-1.5 bg-[#090f2b]/88 backdrop-blur-md border-y border-white/10"
+        >
+          {navItems.map(({ id, label, Icon }) => {
+            const active = screen === id || ((screen === 'mission' || screen === 'win') && id === 'missions');
+            return (
+              <button
+                key={id}
+                type="button"
+                onClick={() => handleNavClick(id)}
+                className={`flex-1 min-w-0 min-h-[46px] flex flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-1 cursor-pointer transition-colors ${
+                  active ? 'bg-white/12 text-[#ffd07d] font-semibold' : 'text-[#b9c0e6] hover:text-white'
+                }`}
+              >
+                <Icon className="w-[18px] h-[18px] shrink-0" />
+                <span className="text-[11px] leading-none truncate w-full text-center">{label}</span>
+              </button>
+            );
+          })}
+        </nav>
+      )}
+
       {/* Main Content */}
-      <main className="relative z-10 flex-1 w-full px-4 sm:px-6 pt-4 pb-28 md:pb-14 flex flex-col items-center">
+      <main className="relative z-10 flex-1 w-full px-4 sm:px-6 pt-4 pb-28 md:pb-24 flex flex-col items-center">
         {/* Language Picker */}
         {screen === 'lang' && (
           <div className="w-full max-w-md mx-auto my-auto py-10 flex flex-col items-center gap-5 text-center">
@@ -1104,37 +1129,12 @@ export default function App() {
         <div
           role="status"
           aria-live="polite"
-          className="fixed bottom-16 md:bottom-4 left-1/2 -translate-x-1/2 z-40 max-w-xl w-[calc(100%-24px)] bg-[#070b1c]/92 border-2 border-[#6ff0b4] text-[#f4f1ff] px-4 py-2.5 rounded-2xl text-[15px] text-center shadow-lg"
+          className="fixed bottom-20 left-1/2 -translate-x-1/2 z-40 max-w-lg w-[calc(100%-32px)] bg-[#070b1c]/92 border-2 border-[#6ff0b4] text-[#f4f1ff] px-4 py-2.5 rounded-2xl text-[15px] text-center shadow-lg"
         >
           {liveCaption}
         </div>
       )}
 
-      {/* Mobile Bottom Navigation */}
-      {isReady && (
-        <nav
-          aria-label="Mobile navigation"
-          className="md:hidden fixed bottom-0 left-0 right-0 z-30 flex items-center gap-1 px-1.5 py-1.5 bg-[#0d1438]/92 backdrop-blur-md border-t border-[#b9c0e6]/20"
-          style={{ paddingBottom: 'max(6px, env(safe-area-inset-bottom, 0px))' }}
-        >
-          {navItems.map(({ id, label, Icon }) => {
-            const active = screen === id || ((screen === 'mission' || screen === 'win') && id === 'missions');
-            return (
-              <button
-                key={id}
-                type="button"
-                onClick={() => handleNavClick(id)}
-                className={`flex-1 min-w-0 min-h-[48px] flex flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-1 cursor-pointer ${
-                  active ? 'bg-[#070b1c] text-[#ffc060] font-semibold' : 'text-[#b9c0e6]'
-                }`}
-              >
-                <Icon className="w-[18px] h-[18px] shrink-0" />
-                <span className="text-[11px] leading-none truncate w-full text-center">{label}</span>
-              </button>
-            );
-          })}
-        </nav>
-      )}
       <OfflineIndicator />
     </div>
   );

@@ -2018,7 +2018,13 @@ export function StarExplorer({
               </button>
             )}
 
-            <div className="absolute left-[max(0.75rem,env(safe-area-inset-left))] bottom-[max(0.75rem,env(safe-area-inset-bottom))] bg-[#070b1c]/72 text-[#f4f1ff] px-3 py-1 rounded-full text-[12px] tabular-nums pointer-events-none border border-white/12 backdrop-blur-md">
+            <div
+              className={`absolute left-[max(0.75rem,env(safe-area-inset-left))] bg-[#070b1c]/72 text-[#f4f1ff] px-3 py-1 rounded-full text-[12px] tabular-nums pointer-events-none border border-white/12 backdrop-blur-md ${
+                isFullscreen
+                  ? 'bottom-[max(4.5rem,calc(env(safe-area-inset-bottom)+3.75rem))] sm:bottom-[max(0.75rem,env(safe-area-inset-bottom))]'
+                  : 'bottom-3'
+              }`}
+            >
               {hudText}
             </div>
             {lockedTarget && (
@@ -2031,11 +2037,17 @@ export function StarExplorer({
               </div>
             )}
             {guideText && (
-              <div className="absolute left-1/2 bottom-[max(3rem,calc(env(safe-area-inset-bottom)+2.5rem))] sm:bottom-[max(0.75rem,env(safe-area-inset-bottom))] -translate-x-1/2 bg-[#070b1c]/80 text-[#ffd07d] px-4 py-1.5 rounded-full text-[13px] font-semibold pointer-events-none border border-[#ffc060]/70 backdrop-blur-md whitespace-nowrap">
+              <div
+                className={`absolute left-1/2 -translate-x-1/2 bg-[#070b1c]/80 text-[#ffd07d] px-4 py-1.5 rounded-full text-[13px] font-semibold pointer-events-none border border-[#ffc060]/70 backdrop-blur-md whitespace-nowrap ${
+                  isFullscreen
+                    ? 'bottom-[max(7rem,calc(env(safe-area-inset-bottom)+6.25rem))] sm:bottom-[max(4.5rem,calc(env(safe-area-inset-bottom)+3.75rem))]'
+                    : 'bottom-12'
+                }`}
+              >
                 {guideText}
               </div>
             )}
-            <div className="absolute right-[max(0.75rem,env(safe-area-inset-right))] bottom-[max(0.75rem,env(safe-area-inset-bottom))] flex flex-col gap-2">
+            <div className="absolute right-[max(0.75rem,env(safe-area-inset-right))] top-1/2 -translate-y-1/2 flex flex-col gap-2 z-10">
               <button
                 type="button"
                 onClick={() => {
