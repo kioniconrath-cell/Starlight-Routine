@@ -323,14 +323,14 @@ export function JourneyScreen({
       {/* Interactive World Discovery Modal */}
       {selectedWorld && selectedIdx !== null && (
         <div
-          className="fixed inset-0 z-50 bg-[#050817]/80 backdrop-blur-sm flex items-center justify-center p-4 pb-20 sm:pb-6"
+          className="fixed inset-0 z-50 bg-[#050817]/80 backdrop-blur-sm flex items-center justify-center p-4 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(5rem,calc(env(safe-area-inset-bottom)+1.5rem))] sm:pb-6"
           role="dialog"
           aria-modal="true"
           aria-label={selectedWorld.n}
           onClick={() => setSelectedIdx(null)}
         >
           <div
-            className="glass-card w-full max-w-lg max-h-[82dvh] overflow-y-auto p-5 sm:p-6 space-y-4 border border-white/20 text-start relative pop-in"
+            className="glass-card w-full max-w-lg max-vh-82 overflow-y-auto modal-scroll p-5 sm:p-6 space-y-4 border border-white/20 text-start relative pop-in"
             onClick={(e) => e.stopPropagation()}
           >
             <button

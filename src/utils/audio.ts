@@ -151,6 +151,36 @@ class CalmSpaceAudio {
   private ttsClientCache = new Map<string, string>();
   private ttsAbort: AbortController | null = null;
   private speakSeq = 0;
+  private studioTtsState: 'unknown' | 'available' | 'unavailable' = 'unknown';
+  private studioTtsProbe: Promise<boolean> | null = null;
+
+  checkStudioTts(): Promise<boolean> {
+    if (this.studioTtsState === 'available') return Promise.resolve(true);
+    if (this.studioTtsState === 'unavailable') return Promise.resolve(false);
+    if (this.studioTtsProbe) return this.studioTtsProbe;
+
+    this.studioTtsProbe = fetch('/api/tts/status')
+      .then(async (r) => {
+        const ct = r.headers.get('content-type') || '';
+        if (!r.ok || !ct.includes('application/json')) {
+          this.studioTtsState = 'unavailable';
+          return false;
+        }
+        const d = (await r.json()) as { available?: boolean };
+        const ok = Boolean(d?.available);
+        this.studioTtsState = ok ? 'available' : 'unavailable';
+        return ok;
+      })
+      .catch(() => {
+        this.studioTtsState = 'unavailable';
+        return false;
+      })
+      .finally(() => {
+        this.studioTtsProbe = null;
+      });
+
+    return this.studioTtsProbe;
+  }
 
   private bindUnlockListeners() {
     if (this.unlockBound || typeof window === 'undefined') return;
@@ -1049,7 +1079,7 @@ class CalmSpaceAudio {
     const mySeq = ++this.speakSeq;
     this.emitSpeaking(true);
 
-    if (audio.voiceSource === 'device') {
+    if (audio.voiceSource === 'device' || this.studioTtsState === 'unavailable') {
       this.speakDeviceFallback(text, appCode, audio);
       return;
     }
@@ -1079,6 +1109,16 @@ class CalmSpaceAudio {
       });
 
     try {
+      // On first use, check status once if unknown so static hosts avoid repeated POST 404s
+      if (this.studioTtsState === 'unknown') {
+        const available = await this.checkStudioTts();
+        if (mySeq !== this.speakSeq || audio.muted || !audio.narration) return;
+        if (!available) {
+          this.speakDeviceFallback(text, appCode, audio);
+          return;
+        }
+      }
+
       let resp = await callApi();
       // If temporarily rate-limited, wait briefly and retry once automatically
       if (resp.status === 429 && mySeq === this.speakSeq) {
@@ -1088,6 +1128,13 @@ class CalmSpaceAudio {
       }
 
       if (mySeq !== this.speakSeq || audio.muted || !audio.narration) return;
+
+      const ct = resp.headers.get('content-type') || '';
+      if (resp.status === 404 || resp.status === 405 || resp.status === 501 || !ct.includes('application/json')) {
+        this.studioTtsState = 'unavailable';
+        this.speakDeviceFallback(text, appCode, audio);
+        return;
+      }
 
       if (!resp.ok) {
         this.speakDeviceFallback(text, appCode, audio);

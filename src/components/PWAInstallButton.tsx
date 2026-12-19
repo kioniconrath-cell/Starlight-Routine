@@ -45,11 +45,11 @@ export function PWAInstallButton({ compact = false }: PWAInstallButtonProps) {
           role="dialog"
           aria-modal="true"
           aria-label="Install Starlight Routine on your phone"
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#030612]/72 backdrop-blur-md"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))] bg-[#030612]/72 backdrop-blur-md"
           onClick={() => setShowGuide(false)}
         >
           <div
-            className="glass-card w-full max-w-md p-6 flex flex-col gap-4 text-start"
+            className="glass-card w-full max-w-md max-vh-82 overflow-y-auto modal-scroll p-5 sm:p-6 flex flex-col gap-4 text-start"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-start justify-between gap-3">

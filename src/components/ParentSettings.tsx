@@ -203,14 +203,9 @@ export function ParentSettings({
 
   useEffect(() => {
     let active = true;
-    fetch('/api/tts/status')
-      .then((r) => (r.ok ? r.json() : { available: false }))
-      .then((d: { available?: boolean }) => {
-        if (active) setStudioAvailable(Boolean(d.available));
-      })
-      .catch(() => {
-        if (active) setStudioAvailable(false);
-      });
+    spaceAudio.checkStudioTts().then((available) => {
+      if (active) setStudioAvailable(available);
+    });
     return () => {
       active = false;
     };

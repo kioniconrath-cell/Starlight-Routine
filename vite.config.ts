@@ -109,6 +109,10 @@ export default defineConfig(() => {
     optimizeDeps: {
       include: ['react', 'react-dom', 'react-dom/client', 'lucide-react'],
     },
+    build: {
+      target: ['es2020', 'safari15', 'chrome87', 'edge88', 'firefox78'],
+      cssTarget: ['safari15', 'chrome87', 'firefox78'],
+    },
     resolve: {
       dedupe: ['react', 'react-dom'],
       alias: {

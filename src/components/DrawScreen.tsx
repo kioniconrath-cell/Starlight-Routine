@@ -238,7 +238,7 @@ export function DrawScreen({
             onPointerLeave={onPointerLeave}
             onPointerCancel={onPointerUp}
             aria-label="Drawing area"
-            className="w-[270px] h-[270px] sm:w-[300px] sm:h-[300px] rounded-[24px] bg-[#1a224e]/72 border-[3px] border-dashed border-[#b9c0e6]/75 hover:border-[#ffc060] touch-none cursor-crosshair backdrop-blur-md"
+            className="w-[min(270px,calc(100vw-2rem))] h-[min(270px,calc(100vw-2rem))] sm:w-[300px] sm:h-[300px] rounded-[24px] bg-[#1a224e]/72 border-[3px] border-dashed border-[#b9c0e6]/75 hover:border-[#ffc060] touch-none cursor-crosshair backdrop-blur-md"
           />
           {!hasHoverStroke && (
             <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-1 text-[#b9c0e6]/65 px-6">
@@ -263,7 +263,7 @@ export function DrawScreen({
             talkingUntil={talkingUntil}
             animate={animate}
             ariaLabel={mascotTitle}
-            className="w-[270px] h-[270px] sm:w-[300px] sm:h-[300px] pop-in cursor-pointer"
+            className="w-[min(270px,calc(100vw-2rem))] h-[min(270px,calc(100vw-2rem))] sm:w-[300px] sm:h-[300px] pop-in cursor-pointer"
             onClick={() => {
               setTalkingUntil(Date.now() + 2400);
               onSpeak(p(tr(lang, 'hi')));

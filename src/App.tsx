@@ -631,7 +631,7 @@ export default function App() {
   const showCaptions = appState.accessibility.captions || appState.accessibility.visualOnly;
 
   return (
-    <div className={`relative min-h-screen flex flex-col ${visualAlertOn ? 'visual-alert-ring' : ''}`}>
+    <div className={`relative min-vh-screen flex flex-col ${visualAlertOn ? 'visual-alert-ring' : ''}`}>
       <AccessibilityFilters />
       <SkyBackground
         enabled={appState.sensory.starsBg}
@@ -640,11 +640,11 @@ export default function App() {
 
       {/* Top Bar */}
       {isReady && (
-        <header className="relative z-20 w-full max-w-6xl mx-auto flex items-center justify-between gap-3 px-4 pt-3 pb-2">
+        <header className="relative z-20 w-full max-w-6xl mx-auto flex items-center justify-between gap-2 sm:gap-3 px-3 sm:px-4 pt-3 pb-2">
           <button
             type="button"
             onClick={() => setScreen('home')}
-            className="text-[20px] font-semibold tracking-tight text-[#f4f1ff] whitespace-nowrap shrink-0 cursor-pointer"
+            className="text-[16px] sm:text-[20px] font-semibold tracking-tight text-[#f4f1ff] whitespace-nowrap truncate min-w-0 cursor-pointer"
           >
             Starlight Routine
           </button>
@@ -669,14 +669,14 @@ export default function App() {
             })}
           </nav>
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             <PWAInstallButton compact />
 
             <select
               aria-label="Language"
               value={lang.code}
               onChange={(e) => handleSelectLanguage(e.target.value)}
-              className="select-glass min-h-[42px] max-w-[138px] px-3.5 py-1.5 text-[14px] font-medium cursor-pointer"
+              className="select-glass min-h-[42px] max-w-[104px] sm:max-w-[138px] px-2.5 sm:px-3.5 py-1.5 text-[14px] font-medium cursor-pointer"
             >
               {Object.values(I18N).map((pack) => (
                 <option key={pack.code} value={pack.code}>
@@ -767,7 +767,7 @@ export default function App() {
       )}
 
       {/* Main Content */}
-      <main className="relative z-10 flex-1 w-full px-4 sm:px-6 pt-4 pb-28 md:pb-24 flex flex-col items-center">
+      <main className="relative z-10 flex-1 w-full px-3 sm:px-6 pt-4 pb-[max(6.5rem,calc(env(safe-area-inset-bottom)+5.5rem))] md:pb-24 flex flex-col items-center">
         {/* Language & Sound Welcome Picker */}
         {screen === 'lang' && (
           <div className="w-full max-w-md mx-auto my-auto py-10 flex flex-col items-center gap-5 text-center">
@@ -821,7 +821,7 @@ export default function App() {
             <button
               type="button"
               onClick={handleLanguageContinue}
-              className="btn-primary min-h-[56px] min-w-[240px] px-8 py-3.5 text-[21px] cursor-pointer"
+              className="btn-primary min-h-[56px] w-full max-w-[280px] sm:w-auto sm:min-w-[240px] px-8 py-3.5 text-[20px] sm:text-[21px] cursor-pointer"
             >
               {CONT[selectedLangDraft] || 'Continue'}
             </button>
@@ -935,9 +935,9 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setScreen('missions')}
-                className="btn-primary min-h-[56px] min-w-[235px] px-8 py-3.5 text-[20px] cursor-pointer flex items-center justify-center gap-2.5 whitespace-nowrap"
+                className="btn-primary min-h-[56px] w-full max-w-[300px] sm:w-auto sm:min-w-[235px] px-6 sm:px-8 py-3.5 text-[18px] sm:text-[20px] cursor-pointer flex items-center justify-center gap-2.5 whitespace-nowrap"
               >
-                <Rocket className="w-5 h-5" />
+                <Rocket className="w-5 h-5 shrink-0" />
                 <span>{isTeensTrack ? 'Crew Missions (9–16)' : 'Explore Missions (3–8)'}</span>
               </button>
               <button
@@ -1033,7 +1033,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={handleMissionDone}
-                className="btn-primary min-h-[56px] min-w-[215px] px-8 py-3.5 text-[21px] cursor-pointer whitespace-nowrap"
+                className="btn-primary min-h-[56px] w-full max-w-[260px] sm:w-auto sm:min-w-[215px] px-8 py-3.5 text-[20px] sm:text-[21px] cursor-pointer whitespace-nowrap"
               >
                 {tr(lang, 'done')}
               </button>
@@ -1210,7 +1210,7 @@ export default function App() {
         <div
           role="status"
           aria-live="polite"
-          className="fixed bottom-20 left-1/2 -translate-x-1/2 z-40 max-w-lg w-[calc(100%-32px)] bg-[#070b1c]/92 border-2 border-[#6ff0b4] text-[#f4f1ff] px-4 py-2.5 rounded-2xl text-[15px] text-center shadow-lg"
+          className="fixed bottom-[max(4.75rem,calc(env(safe-area-inset-bottom)+1rem))] left-1/2 -translate-x-1/2 z-40 max-w-lg w-[calc(100%-24px-env(safe-area-inset-left)-env(safe-area-inset-right))] bg-[#070b1c]/92 border-2 border-[#6ff0b4] text-[#f4f1ff] px-4 py-2.5 rounded-2xl text-[15px] text-center shadow-lg"
         >
           {liveCaption}
         </div>

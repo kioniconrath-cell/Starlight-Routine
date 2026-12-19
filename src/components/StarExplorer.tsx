@@ -376,9 +376,12 @@ export function StarExplorer({
   }, []);
 
   useEffect(() => {
+    const getFsElement = () => {
+      const doc = document as Document & { webkitFullscreenElement?: Element | null };
+      return doc.fullscreenElement || doc.webkitFullscreenElement || null;
+    };
     const onFsChange = () => {
-      const nativeEl = document.fullscreenElement;
-      if (!nativeEl) {
+      if (!getFsElement()) {
         setIsFullscreen((prev) => (prev ? false : prev));
       }
     };
@@ -392,11 +395,13 @@ export function StarExplorer({
       skyRef.current.sensSmoothVec = null;
     };
     document.addEventListener('fullscreenchange', onFsChange);
+    document.addEventListener('webkitfullscreenchange', onFsChange);
     window.addEventListener('keydown', onKeyDown);
     window.addEventListener('orientationchange', onOrientationChange);
     window.screen?.orientation?.addEventListener?.('change', onOrientationChange);
     return () => {
       document.removeEventListener('fullscreenchange', onFsChange);
+      document.removeEventListener('webkitfullscreenchange', onFsChange);
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('orientationchange', onOrientationChange);
       window.screen?.orientation?.removeEventListener?.('change', onOrientationChange);
@@ -415,13 +420,36 @@ export function StarExplorer({
   const toggleFullscreen = useCallback(() => {
     setIsFullscreen((prev) => {
       const next = !prev;
-      const el = wrapRef.current;
+      const el = wrapRef.current as (HTMLDivElement & { webkitRequestFullscreen?: () => Promise<void> | void }) | null;
+      const doc = document as Document & {
+        webkitFullscreenElement?: Element | null;
+        webkitExitFullscreen?: () => Promise<void> | void;
+      };
+      const fsEl = doc.fullscreenElement || doc.webkitFullscreenElement;
       if (next) {
-        if (el && typeof el.requestFullscreen === 'function' && !document.fullscreenElement) {
-          el.requestFullscreen().catch(() => {});
+        if (el && !fsEl) {
+          if (typeof el.requestFullscreen === 'function') {
+            el.requestFullscreen().catch(() => {});
+          } else if (typeof el.webkitRequestFullscreen === 'function') {
+            try {
+              const maybeP = el.webkitRequestFullscreen();
+              if (maybeP && typeof maybeP.catch === 'function') maybeP.catch(() => {});
+            } catch {
+              // CSS fixed fullscreen overlay still fills the viewport on iPhone Safari
+            }
+          }
         }
-      } else if (document.fullscreenElement && typeof document.exitFullscreen === 'function') {
-        document.exitFullscreen().catch(() => {});
+      } else if (fsEl) {
+        if (typeof doc.exitFullscreen === 'function') {
+          doc.exitFullscreen().catch(() => {});
+        } else if (typeof doc.webkitExitFullscreen === 'function') {
+          try {
+            const maybeP = doc.webkitExitFullscreen();
+            if (maybeP && typeof maybeP.catch === 'function') maybeP.catch(() => {});
+          } catch {
+            // noop
+          }
+        }
       }
       return next;
     });
@@ -431,8 +459,19 @@ export function StarExplorer({
     return () => {
       stopARCam();
       disableSkySensors();
-      if (document.fullscreenElement && typeof document.exitFullscreen === 'function') {
-        document.exitFullscreen().catch(() => {});
+      const doc = document as Document & {
+        webkitFullscreenElement?: Element | null;
+        webkitExitFullscreen?: () => Promise<void> | void;
+      };
+      if (doc.fullscreenElement && typeof doc.exitFullscreen === 'function') {
+        doc.exitFullscreen().catch(() => {});
+      } else if (doc.webkitFullscreenElement && typeof doc.webkitExitFullscreen === 'function') {
+        try {
+          const maybeP = doc.webkitExitFullscreen();
+          if (maybeP && typeof maybeP.catch === 'function') maybeP.catch(() => {});
+        } catch {
+          // noop
+        }
       }
     };
   }, [stopARCam, disableSkySensors]);
@@ -1933,8 +1972,8 @@ export function StarExplorer({
             ref={wrapRef}
             className={
               isFullscreen
-                ? 'fixed inset-0 z-[100] w-screen h-[100dvh] rounded-none border-0 overflow-hidden bg-[#040717] touch-none select-none'
-                : 'relative w-full h-[380px] sm:h-[430px] lg:h-[480px] landscape:max-h-[72dvh] rounded-[28px] overflow-hidden border border-white/15 bg-[#040717] touch-none select-none shadow-[0_24px_60px_-20px_rgba(2,5,20,0.85)]'
+                ? 'fixed inset-0 z-[100] w-screen vh-full rounded-none border-0 overflow-hidden bg-[#040717] touch-none select-none'
+                : 'relative w-full h-[380px] sm:h-[430px] lg:h-[480px] landscape-max-vh-72 rounded-[28px] overflow-hidden border border-white/15 bg-[#040717] touch-none select-none shadow-[0_24px_60px_-20px_rgba(2,5,20,0.85)]'
             }
           >
             <video
@@ -2019,7 +2058,7 @@ export function StarExplorer({
             )}
 
             <div
-              className={`absolute left-[max(0.75rem,env(safe-area-inset-left))] bg-[#070b1c]/72 text-[#f4f1ff] px-3 py-1 rounded-full text-[12px] tabular-nums pointer-events-none border border-white/12 backdrop-blur-md ${
+              className={`absolute left-[max(0.75rem,env(safe-area-inset-left))] max-w-[calc(100%-5.25rem)] truncate bg-[#070b1c]/72 text-[#f4f1ff] px-3 py-1 rounded-full text-[12px] tabular-nums pointer-events-none border border-white/12 backdrop-blur-md ${
                 isFullscreen
                   ? 'bottom-[max(4.5rem,calc(env(safe-area-inset-bottom)+3.75rem))] sm:bottom-[max(0.75rem,env(safe-area-inset-bottom))]'
                   : 'bottom-3'
@@ -2029,7 +2068,7 @@ export function StarExplorer({
             </div>
             {lockedTarget && (
               <div
-                className={`absolute left-1/2 -translate-x-1/2 bg-[#070b1c]/78 text-[#ffd07d] px-3.5 py-1 rounded-full text-[12px] font-semibold pointer-events-none border border-[#ffc060]/65 backdrop-blur-md whitespace-nowrap ${
+                className={`absolute left-1/2 -translate-x-1/2 max-w-[calc(100%-2rem)] truncate bg-[#070b1c]/78 text-[#ffd07d] px-3.5 py-1 rounded-full text-[12px] font-semibold pointer-events-none border border-[#ffc060]/65 backdrop-blur-md whitespace-nowrap ${
                   isFullscreen ? 'top-[max(4rem,calc(env(safe-area-inset-top)+3.25rem))]' : 'top-12'
                 }`}
               >
@@ -2038,7 +2077,7 @@ export function StarExplorer({
             )}
             {guideText && (
               <div
-                className={`absolute left-1/2 -translate-x-1/2 bg-[#070b1c]/80 text-[#ffd07d] px-4 py-1.5 rounded-full text-[13px] font-semibold pointer-events-none border border-[#ffc060]/70 backdrop-blur-md whitespace-nowrap ${
+                className={`absolute left-1/2 -translate-x-1/2 max-w-[calc(100%-2rem)] truncate bg-[#070b1c]/80 text-[#ffd07d] px-4 py-1.5 rounded-full text-[13px] font-semibold pointer-events-none border border-[#ffc060]/70 backdrop-blur-md whitespace-nowrap ${
                   isFullscreen
                     ? 'bottom-[max(7rem,calc(env(safe-area-inset-bottom)+6.25rem))] sm:bottom-[max(4.5rem,calc(env(safe-area-inset-bottom)+3.75rem))]'
                     : 'bottom-12'

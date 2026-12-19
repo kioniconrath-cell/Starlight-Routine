@@ -23,7 +23,7 @@ export function OfflineIndicator() {
     <div
       role="status"
       aria-live="polite"
-      className="fixed top-20 left-1/2 -translate-x-1/2 z-50 flex items-center gap-2 rounded-full bg-[#1f2448]/92 border border-[#ffc060]/55 px-4 py-2 text-[13px] font-medium text-[#ffe4a8] backdrop-blur-md shadow-lg whitespace-nowrap"
+      className="fixed top-[max(4.75rem,calc(env(safe-area-inset-top)+4rem))] left-1/2 -translate-x-1/2 z-50 flex items-center justify-center gap-2 rounded-2xl sm:rounded-full max-w-[calc(100vw-24px)] bg-[#1f2448]/92 border border-[#ffc060]/55 px-4 py-2 text-[13px] font-medium text-[#ffe4a8] text-center backdrop-blur-md shadow-lg"
     >
       <WifiOff className="w-4 h-4 shrink-0" />
       <span>Offline mode — saved routines still work</span>
