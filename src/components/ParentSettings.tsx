@@ -32,7 +32,6 @@ import {
   ColorBlindMode,
   CrewAccentKey,
   LangPack,
-  MascotGender,
   MascotId,
   MeteorColorKey,
   MeteorTypeKey,
@@ -83,7 +82,6 @@ interface ParentSettingsProps {
   onUpdateLock: (next: ParentalLockSettings) => void;
   onSyncCloud: () => Promise<void>;
   onChangeMascot: (id: MascotId) => void;
-  onChangeMascotGender: (gender: MascotGender) => void;
   onChangeNovaColor: (c: NovaColorKey) => void;
   onChangeMeteorType: (t: MeteorTypeKey) => void;
   onChangeMeteorColor: (c: MeteorColorKey) => void;
@@ -119,7 +117,6 @@ export function ParentSettings({
   onUpdateLock,
   onSyncCloud,
   onChangeMascot,
-  onChangeMascotGender,
   onChangeNovaColor,
   onChangeMeteorType,
   onChangeMeteorColor,
@@ -1001,13 +998,11 @@ export function ParentSettings({
           <MascotStylePicker
             compact
             mascotId={state.mascotId}
-            mascotGender={state.mascotGender}
             novaColor={state.novaColor}
             meteorType={state.meteorType}
             meteorColor={state.meteorColor}
             crewAccent={state.crewAccent}
             onChangeMascot={onChangeMascot}
-            onChangeMascotGender={onChangeMascotGender}
             onChangeNovaColor={onChangeNovaColor}
             onChangeMeteorType={onChangeMeteorType}
             onChangeMeteorColor={onChangeMeteorColor}

@@ -140,15 +140,17 @@ export default function App() {
                   ? 'girl'
                   : cloud.mascotGender === 'nonbinary'
                     ? 'nonbinary'
-                    : 'boy',
+                    : cloud.mascotGender === 'boy'
+                      ? 'boy'
+                      : prev.mascotGender,
               mascotId:
-                prev.mascotId === 'vega' || prev.mascotId === 'lyra' || prev.mascotId === 'atlas'
+                prev.mascotId !== 'dwight'
                   ? prev.mascotId
                   : cloud.mascotGender === 'girl'
                     ? 'nova'
                     : cloud.mascotGender === 'nonbinary'
                       ? 'atlas'
-                      : 'dwight',
+                      : prev.mascotId,
               stage: Math.max(prev.stage, Math.min(GROWTH_WORLDS.length - 1, cloud.stage || 0)),
               outfit:
                 cloud.outfit && OUTFIT_CATALOG.some((o) => o.key === cloud.outfit)
@@ -271,7 +273,6 @@ export default function App() {
     if (!user) return;
     await saveCloudSettings(user.uid, {
       lang: appState.lang || 'en',
-      mascotGender: appState.mascotGender,
       mascotName,
       stage: appState.stage,
       outfit: appState.outfit,
@@ -287,49 +288,22 @@ export default function App() {
 
   const handleChangeMascot = (id: MascotId) => {
     spaceAudio.cancelSpeech();
-    const isFemale = id === 'nova' || id === 'lyra';
-    const isNonBinary = id === 'atlas';
     setAppState((prev) => {
       let nextStudioVoice = prev.audio.studioVoice;
-      if (isFemale && prev.audio.studioVoice === 'Puck') nextStudioVoice = 'Kore';
-      if (isNonBinary && (prev.audio.studioVoice === 'Puck' || prev.audio.studioVoice === 'Kore')) {
+      if ((id === 'nova' || id === 'lyra') && prev.audio.studioVoice === 'Puck') {
+        nextStudioVoice = 'Kore';
+      } else if (id === 'atlas' && (prev.audio.studioVoice === 'Puck' || prev.audio.studioVoice === 'Kore')) {
         nextStudioVoice = 'Zephyr';
-      }
-      if (!isFemale && !isNonBinary && prev.audio.studioVoice === 'Kore') nextStudioVoice = 'Puck';
-      return {
-        ...prev,
-        mascotId: id,
-        mascotGender:
-          prev.mascotGender === 'nonbinary'
-            ? 'nonbinary'
-            : isFemale
-              ? 'girl'
-              : isNonBinary
-                ? 'nonbinary'
-                : 'boy',
-        audio: { ...prev.audio, studioVoice: nextStudioVoice },
-      };
-    });
-    playSfx('bubble');
-  };
-
-  const handleChangeMascotGender = (gender: 'boy' | 'girl' | 'nonbinary') => {
-    setAppState((prev) => {
-      let nextStudioVoice = prev.audio.studioVoice;
-      if (gender === 'girl' && prev.audio.studioVoice === 'Puck') nextStudioVoice = 'Kore';
-      if (gender === 'nonbinary' && (prev.audio.studioVoice === 'Puck' || prev.audio.studioVoice === 'Kore')) {
-        nextStudioVoice = 'Zephyr';
-      }
-      if (gender === 'boy' && (prev.audio.studioVoice === 'Kore' || prev.audio.studioVoice === 'Zephyr')) {
+      } else if ((id === 'dwight' || id === 'vega') && prev.audio.studioVoice === 'Kore') {
         nextStudioVoice = 'Puck';
       }
       return {
         ...prev,
-        mascotGender: gender,
+        mascotId: id,
         audio: { ...prev.audio, studioVoice: nextStudioVoice },
       };
     });
-    playSfx('twinkle');
+    playSfx('bubble');
   };
 
   const handleChangeTrack = (track: AgeTrack) => {
@@ -688,7 +662,6 @@ export default function App() {
           <DrawScreen
             lang={lang}
             mascotId={mascotId}
-            mascotGender={appState.mascotGender}
             novaColor={appState.novaColor}
             meteorType={appState.meteorType}
             meteorColor={appState.meteorColor}
@@ -697,7 +670,6 @@ export default function App() {
             hoverDraw={appState.hoverDraw}
             onToggleHoverDraw={(val) => setAppState((prev) => ({ ...prev, hoverDraw: val }))}
             onChangeMascot={handleChangeMascot}
-            onChangeMascotGender={handleChangeMascotGender}
             onChangeNovaColor={handleChangeNovaColor}
             onChangeMeteorType={handleChangeMeteorType}
             onChangeMeteorColor={handleChangeMeteorColor}
@@ -766,7 +738,6 @@ export default function App() {
               <DwightCanvas
                 points={dwightPoints}
                 outfit={appState.outfit}
-                gender={appState.mascotGender}
                 mascotId={mascotId}
                 novaColor={appState.novaColor}
                 meteorType={appState.meteorType}
@@ -844,7 +815,6 @@ export default function App() {
             <DwightCanvas
               points={dwightPoints}
               outfit={appState.outfit}
-              gender={appState.mascotGender}
               mascotId={mascotId}
               novaColor={appState.novaColor}
               meteorType={appState.meteorType}
@@ -912,7 +882,6 @@ export default function App() {
             <DwightCanvas
               points={dwightPoints}
               outfit={appState.outfit}
-              gender={appState.mascotGender}
               mascotId={mascotId}
               novaColor={appState.novaColor}
               meteorType={appState.meteorType}
@@ -1096,7 +1065,6 @@ export default function App() {
             onUpdateLock={updateLock}
             onSyncCloud={handleSyncCloud}
             onChangeMascot={handleChangeMascot}
-            onChangeMascotGender={handleChangeMascotGender}
             onChangeNovaColor={handleChangeNovaColor}
             onChangeMeteorType={handleChangeMeteorType}
             onChangeMeteorColor={handleChangeMeteorColor}

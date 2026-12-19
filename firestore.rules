@@ -37,7 +37,7 @@ service cloud.firestore {
     }
 
     function isValidFamilySettings(data) {
-      return data.keys().hasAll(['ownerId', 'mascotGender', 'stage', 'lockEnabled', 'createdAt', 'updatedAt'])
+      return data.keys().hasAll(['ownerId', 'stage', 'lockEnabled', 'createdAt', 'updatedAt'])
         && data.keys().hasOnly([
           'ownerId',
           'lang',
@@ -56,7 +56,7 @@ service cloud.firestore {
           'updatedAt'
         ])
         && data.ownerId is string && isValidId(data.ownerId) && data.ownerId == request.auth.uid
-        && data.mascotGender in ['boy', 'girl', 'nonbinary']
+        && (!('mascotGender' in data) || data.mascotGender in ['boy', 'girl', 'nonbinary'])
         && data.stage is int && data.stage >= 0 && data.stage <= 20
         && data.lockEnabled is bool
         && isValidOptionalString(data, 'lang', 12)

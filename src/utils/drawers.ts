@@ -957,16 +957,23 @@ function getBodyCanvas(
   return oc;
 }
 
-function drawFace(c: CanvasRenderingContext2D, m: number, R: number, L: DwightLook, gender: MascotGender) {
+function drawFace(
+  c: CanvasRenderingContext2D,
+  m: number,
+  R: number,
+  L: DwightLook,
+  resolvedId: MascotId
+) {
   const md = L.mood;
   const lid = Math.max(L.blink, md === 'sleepy' ? 0.55 : 0);
   const eh = Math.max(0.08, 1 - lid);
   const eo = md === 'wow' ? 1.2 : 1;
   const D = '#2b2140';
+  const isNova = resolvedId === 'nova';
   c.lineCap = 'round';
 
-  if (md === 'proud' || md === 'happy' || gender === 'girl' || gender === 'nonbinary') {
-    const blush = md === 'proud' ? 0.45 : gender === 'girl' ? 0.34 : gender === 'nonbinary' ? 0.26 : 0.2;
+  if (md === 'proud' || md === 'happy' || isNova) {
+    const blush = md === 'proud' ? 0.45 : isNova ? 0.34 : 0.24;
     c.fillStyle = `rgba(255,120,150,${blush})`;
     [-0.4, 0.4].forEach((x) => {
       c.beginPath();
@@ -982,7 +989,7 @@ function drawFace(c: CanvasRenderingContext2D, m: number, R: number, L: DwightLo
     const ery = R * 0.11 * eo * eh;
 
     // Gentle eyelashes for Nova
-    if (gender === 'girl' && eh > 0.3) {
+    if (isNova && eh > 0.3) {
       const side = x < 0 ? -1 : 1;
       c.strokeStyle = D;
       c.lineWidth = 4;
@@ -1094,7 +1101,7 @@ export function drawDwight(
       c.stroke();
     }
   } else {
-    drawFace(c, m, R, look, gender);
+    drawFace(c, m, R, look, resolvedId);
   }
   c.restore();
 }

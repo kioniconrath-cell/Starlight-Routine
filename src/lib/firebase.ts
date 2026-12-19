@@ -94,7 +94,7 @@ export async function testConnection(): Promise<void> {
 export interface CloudFamilyDoc {
   ownerId: string;
   lang?: string;
-  mascotGender: 'boy' | 'girl' | 'nonbinary';
+  mascotGender?: 'boy' | 'girl' | 'nonbinary';
   mascotName?: string;
   stage: number;
   outfit?: string;
@@ -129,17 +129,14 @@ export async function saveCloudSettings(userId: string, payload: Omit<CloudFamil
 
     const docBody: Record<string, unknown> = {
       ownerId: userId,
-      mascotGender:
-        payload.mascotGender === 'girl'
-          ? 'girl'
-          : payload.mascotGender === 'nonbinary'
-            ? 'nonbinary'
-            : 'boy',
       stage: Math.max(0, Math.min(20, Math.floor(payload.stage || 0))),
       lockEnabled: Boolean(payload.lockEnabled),
       updatedAt: serverTimestamp(),
       createdAt: existingSnap.exists() ? existingSnap.data().createdAt : serverTimestamp(),
     };
+    if (payload.mascotGender) {
+      docBody.mascotGender = payload.mascotGender;
+    }
 
     if (payload.lang) docBody.lang = String(payload.lang).slice(0, 12);
     if (payload.mascotName) docBody.mascotName = String(payload.mascotName).slice(0, 24);

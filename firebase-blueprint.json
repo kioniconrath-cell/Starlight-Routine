@@ -78,7 +78,7 @@
           "description": "Server timestamp of the last settings update."
         }
       },
-      "required": ["ownerId", "mascotGender", "stage", "lockEnabled", "createdAt", "updatedAt"]
+      "required": ["ownerId", "stage", "lockEnabled", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
