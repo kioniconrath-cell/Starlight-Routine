@@ -1,6 +1,6 @@
 export type ScreenId = 'lang' | 'draw' | 'home' | 'missions' | 'mission' | 'win' | 'journey' | 'stars' | 'parent';
 
-export type MascotGender = 'boy' | 'girl';
+export type MascotGender = 'boy' | 'girl' | 'nonbinary';
 
 export type MascotId = 'dwight' | 'nova' | 'vega' | 'lyra' | 'atlas';
 

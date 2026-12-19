@@ -56,7 +56,7 @@ service cloud.firestore {
           'updatedAt'
         ])
         && data.ownerId is string && isValidId(data.ownerId) && data.ownerId == request.auth.uid
-        && data.mascotGender in ['boy', 'girl']
+        && data.mascotGender in ['boy', 'girl', 'nonbinary']
         && data.stage is int && data.stage >= 0 && data.stage <= 20
         && data.lockEnabled is bool
         && isValidOptionalString(data, 'lang', 12)

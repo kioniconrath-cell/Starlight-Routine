@@ -114,7 +114,7 @@ export function DwightCanvas({
             dy,
             rot,
           },
-          p.gender ?? (p.mascotId === 'nova' || p.mascotId === 'lyra' ? 'girl' : 'boy'),
+          p.gender ?? (p.mascotId === 'nova' || p.mascotId === 'lyra' ? 'girl' : p.mascotId === 'atlas' ? 'nonbinary' : 'boy'),
           {
             mascotId: p.mascotId,
             novaColor: p.novaColor,

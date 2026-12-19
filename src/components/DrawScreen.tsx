@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { MousePointer2, Sparkles } from 'lucide-react';
-import { CrewAccentKey, LangPack, MascotId, MeteorColorKey, MeteorTypeKey, NovaColorKey, Point2D } from '../types';
+import { CrewAccentKey, LangPack, MascotGender, MascotId, MeteorColorKey, MeteorTypeKey, NovaColorKey, Point2D } from '../types';
 import { personalizeText, tr } from '../data/i18n';
 import { getCrewAccent, getMeteorPalette, getNovaPalette } from '../data/mascotStyles';
 import { getMascotTitle } from '../utils/storage';
@@ -11,6 +11,7 @@ import { MascotStylePicker } from './MascotStylePicker';
 interface DrawScreenProps {
   lang: LangPack;
   mascotId: MascotId;
+  mascotGender: MascotGender;
   novaColor: NovaColorKey;
   meteorType: MeteorTypeKey;
   meteorColor: MeteorColorKey;
@@ -19,6 +20,7 @@ interface DrawScreenProps {
   hoverDraw: boolean;
   onToggleHoverDraw: (val: boolean) => void;
   onChangeMascot: (id: MascotId) => void;
+  onChangeMascotGender: (gender: MascotGender) => void;
   onChangeNovaColor: (c: NovaColorKey) => void;
   onChangeMeteorType: (t: MeteorTypeKey) => void;
   onChangeMeteorColor: (c: MeteorColorKey) => void;
@@ -31,6 +33,7 @@ interface DrawScreenProps {
 export function DrawScreen({
   lang,
   mascotId,
+  mascotGender,
   novaColor,
   meteorType,
   meteorColor,
@@ -39,6 +42,7 @@ export function DrawScreen({
   hoverDraw,
   onToggleHoverDraw,
   onChangeMascot,
+  onChangeMascotGender,
   onChangeNovaColor,
   onChangeMeteorType,
   onChangeMeteorColor,
@@ -182,11 +186,13 @@ export function DrawScreen({
       {/* 5-Character Buddy Roster & Live Style Customization */}
       <MascotStylePicker
         mascotId={mascotId}
+        mascotGender={mascotGender}
         novaColor={novaColor}
         meteorType={meteorType}
         meteorColor={meteorColor}
         crewAccent={crewAccent}
         onChangeMascot={onChangeMascot}
+        onChangeMascotGender={onChangeMascotGender}
         onChangeNovaColor={onChangeNovaColor}
         onChangeMeteorType={onChangeMeteorType}
         onChangeMeteorColor={onChangeMeteorColor}
@@ -250,6 +256,7 @@ export function DrawScreen({
         <DwightCanvas
           points={previewPts}
           outfit="none"
+          gender={mascotGender}
           mascotId={mascotId}
           novaColor={novaColor}
           meteorType={meteorType}

@@ -98,6 +98,11 @@ interface SkyRuntime {
   camOn: boolean;
   sensOn: boolean;
   sensGotData: boolean;
+  sensMode: 'none' | 'absolute' | 'webkit' | 'relative';
+  sensRawVec: [number, number, number] | null;
+  sensSmoothVec: [number, number, number] | null;
+  sensAzHold: number;
+  sensLastStatus: string;
   selId: ConstellationId;
   hitBoxes: HitBox[];
   dragging: boolean;
@@ -181,6 +186,7 @@ export function StarExplorer({
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const sensHandlerRef = useRef<((e: DeviceOrientationEvent) => void) | null>(null);
+  const sensAbsHandlerRef = useRef<((e: DeviceOrientationEvent) => void) | null>(null);
   const sensWatchRef = useRef<number | null>(null);
 
   const [camOn, setCamOn] = useState(false);
@@ -221,6 +227,11 @@ export function StarExplorer({
     camOn: false,
     sensOn: false,
     sensGotData: false,
+    sensMode: 'none',
+    sensRawVec: null,
+    sensSmoothVec: null,
+    sensAzHold: 180,
+    sensLastStatus: '',
     selId: 'ori',
     hitBoxes: [],
     dragging: false,
@@ -339,8 +350,11 @@ export function StarExplorer({
   }, []);
 
   const disableSkySensors = useCallback(() => {
+    if (sensAbsHandlerRef.current) {
+      window.removeEventListener('deviceorientationabsolute', sensAbsHandlerRef.current as EventListener, true);
+      sensAbsHandlerRef.current = null;
+    }
     if (sensHandlerRef.current) {
-      window.removeEventListener('deviceorientationabsolute', sensHandlerRef.current as EventListener, true);
       window.removeEventListener('deviceorientation', sensHandlerRef.current, true);
       sensHandlerRef.current = null;
     }
@@ -348,7 +362,13 @@ export function StarExplorer({
       window.clearTimeout(sensWatchRef.current);
       sensWatchRef.current = null;
     }
-    skyRef.current.sensOn = false;
+    const s = skyRef.current;
+    s.sensOn = false;
+    s.sensGotData = false;
+    s.sensMode = 'none';
+    s.sensRawVec = null;
+    s.sensSmoothVec = null;
+    s.sensLastStatus = '';
     setSensOn(false);
   }, []);
 
@@ -393,49 +413,129 @@ export function StarExplorer({
       setStatusMsg(tr(lang, 'st_m_manual'));
       return;
     }
-    const onOrient = (e: DeviceOrientationEvent) => {
+
+    const updateSensorStatus = (nextMsg: string) => {
+      if (skyRef.current.sensLastStatus !== nextMsg) {
+        skyRef.current.sensLastStatus = nextMsg;
+        setStatusMsg(nextMsg);
+      }
+    };
+
+    const computeLookVec = (
+      alphaDeg: number,
+      betaDeg: number,
+      gammaDeg: number,
+      overrideHeadingDeg?: number | null
+    ): [number, number, number] => {
+      const a = alphaDeg * DEG2RAD;
+      const b = betaDeg * DEG2RAD;
+      const g = gammaDeg * DEG2RAD;
+      const cZ = Math.cos(a);
+      const sZ = Math.sin(a);
+      const cX = Math.cos(b);
+      const sX = Math.sin(b);
+      const cY = Math.cos(g);
+      const sY = Math.sin(g);
+
+      // Rear-camera forward vector (-Z local) mapped through W3C Z-X'-Y'' rotation matrix
+      let east = -(cZ * sY + sZ * sX * cY);
+      let north = -(sZ * sY - cZ * sX * cY);
+      const up = -(cX * cY);
+
+      // On iOS Safari, override horizontal heading with calibrated webkitCompassHeading
+      if (typeof overrideHeadingDeg === 'number' && Number.isFinite(overrideHeadingDeg)) {
+        const horizLen = Math.hypot(east, north);
+        if (horizLen > 0.08) {
+          const hRad = overrideHeadingDeg * DEG2RAD;
+          east = Math.sin(hRad) * horizLen;
+          north = Math.cos(hRad) * horizLen;
+        }
+      }
+
+      const len = Math.hypot(east, north, up) || 1;
+      return [east / len, north / len, up / len];
+    };
+
+    const feedEvent = (e: DeviceOrientationEvent, source: 'absolute' | 'default') => {
       if (e.beta === null && e.alpha === null) return;
       const s = skyRef.current;
-      s.sensGotData = true;
-      const b = (e.beta ?? 90) * DEG2RAD;
-      const g = (e.gamma ?? 0) * DEG2RAD;
-      const rawAlt = Math.asin(Math.max(-1, Math.min(1, -Math.cos(b) * Math.cos(g)))) * RAD2DEG;
-      let rawAz = s.az;
-      let warn = '';
       const evt = e as DeviceOrientationEvent & {
         webkitCompassHeading?: number;
         webkitCompassAccuracy?: number;
       };
-      if (typeof evt.webkitCompassHeading === 'number' && !Number.isNaN(evt.webkitCompassHeading)) {
-        rawAz = evt.webkitCompassHeading;
-        if (typeof evt.webkitCompassAccuracy === 'number' && (evt.webkitCompassAccuracy < 0 || evt.webkitCompassAccuracy > 30)) {
+      const hasWebkitCompass =
+        typeof evt.webkitCompassHeading === 'number' && Number.isFinite(evt.webkitCompassHeading);
+
+      // Lock strictly to ONE sensor stream so Android never ping-pongs between absolute & relative!
+      if (source === 'absolute' && e.alpha !== null) {
+        if (s.sensMode !== 'absolute') {
+          s.sensMode = 'absolute';
+          s.sensSmoothVec = null;
+          if (sensHandlerRef.current) {
+            window.removeEventListener('deviceorientation', sensHandlerRef.current, true);
+            sensHandlerRef.current = null;
+          }
+        }
+      } else if (source === 'default') {
+        if (s.sensMode === 'absolute') return;
+        if (hasWebkitCompass) {
+          if (s.sensMode !== 'webkit') {
+            s.sensMode = 'webkit';
+            s.sensSmoothVec = null;
+          }
+        } else if (e.absolute === true && e.alpha !== null) {
+          s.sensMode = 'absolute';
+        } else if (s.sensMode === 'none') {
+          s.sensMode = 'relative';
+        }
+      }
+
+      s.sensGotData = true;
+      const alpha = e.alpha ?? 0;
+      const beta = e.beta ?? 90;
+      const gamma = e.gamma ?? 0;
+      const vec = computeLookVec(
+        alpha,
+        beta,
+        gamma,
+        hasWebkitCompass ? evt.webkitCompassHeading : null
+      );
+      s.sensRawVec = vec;
+      if (!s.sensSmoothVec) {
+        s.sensSmoothVec = [...vec];
+        s.sensAzHold = ((Math.atan2(vec[0], vec[1]) * RAD2DEG) + 360) % 360;
+      }
+
+      let warn = '';
+      if (hasWebkitCompass && typeof evt.webkitCompassAccuracy === 'number') {
+        if (evt.webkitCompassAccuracy < 0 || evt.webkitCompassAccuracy > 30) {
           warn = tr(langRef.current, 'st_m_sens_cal');
         }
-      } else if (e.absolute === true && e.alpha !== null) {
-        const a = e.alpha * DEG2RAD;
-        const vx = -Math.sin(g);
-        const vy = Math.sin(b) * Math.cos(g);
-        const east = vx * Math.cos(a) - vy * Math.sin(a);
-        const north = vx * Math.sin(a) + vy * Math.cos(a);
-        rawAz = ((Math.atan2(east, north) * RAD2DEG) + 360) % 360;
-      } else if (e.alpha !== null) {
-        rawAz = (((360 - e.alpha) % 360) + 360) % 360;
+      } else if (s.sensMode === 'relative') {
         warn = tr(langRef.current, 'st_m_sens_rel');
       }
-      const daz = ((rawAz - s.az + 540) % 360) - 180;
-      s.az = (s.az + daz * 0.22 + 360) % 360;
-      s.alt = s.alt + (Math.max(-30, Math.min(89, rawAlt)) - s.alt) * 0.22;
-      if (s.alt < -15) warn = tr(langRef.current, 'st_m_look_down');
-      setStatusMsg(warn || tr(langRef.current, 'st_m_sens_active'));
+      if (s.alt < -15) {
+        warn = tr(langRef.current, 'st_m_look_down');
+      }
+      updateSensorStatus(warn || tr(langRef.current, 'st_m_sens_active'));
     };
 
+    const onAbsOrient = (e: Event) => feedEvent(e as DeviceOrientationEvent, 'absolute');
+    const onDefOrient = (e: DeviceOrientationEvent) => feedEvent(e, 'default');
+
     const beginListen = () => {
-      skyRef.current.sensGotData = false;
-      sensHandlerRef.current = onOrient;
-      window.addEventListener('deviceorientationabsolute', onOrient as EventListener, true);
-      window.addEventListener('deviceorientation', onOrient, true);
-      skyRef.current.sensOn = true;
-      skyRef.current.animPan = false;
+      const s = skyRef.current;
+      s.sensGotData = false;
+      s.sensMode = 'none';
+      s.sensRawVec = null;
+      s.sensSmoothVec = null;
+      s.sensLastStatus = '';
+      sensAbsHandlerRef.current = onAbsOrient as (e: DeviceOrientationEvent) => void;
+      sensHandlerRef.current = onDefOrient;
+      window.addEventListener('deviceorientationabsolute', onAbsOrient, true);
+      window.addEventListener('deviceorientation', onDefOrient, true);
+      s.sensOn = true;
+      s.animPan = false;
       setSensOn(true);
       if (sensWatchRef.current !== null) window.clearTimeout(sensWatchRef.current);
       sensWatchRef.current = window.setTimeout(() => {
@@ -443,7 +543,7 @@ export function StarExplorer({
           disableSkySensors();
           setStatusMsg(tr(lang, 'st_m_sens_err'));
         }
-      }, 1600);
+      }, 1800);
     };
 
     const DOE = DeviceOrientationEvent as unknown as {
@@ -719,6 +819,44 @@ export function StarExplorer({
               s.az = (s.az + s.hoverVx * 0.9 + 360) % 360;
               s.alt = Math.max(-15, Math.min(88, s.alt - s.hoverVy * 0.7));
             }
+          }
+
+          // 1b) Rock-steady adaptive 3D-vector smoothing for phone sky sensors
+          if (s.sensOn && s.sensRawVec && s.sensSmoothVec && !s.dragging) {
+            const rv = s.sensRawVec;
+            const sv = s.sensSmoothVec;
+            const dot = Math.max(-1, Math.min(1, rv[0] * sv[0] + rv[1] * sv[1] + rv[2] * sv[2]));
+            const errDeg = Math.acos(dot) * RAD2DEG;
+
+            // Deadzone suppresses micro hand-tremor & magnetometer jitter when holding still
+            if (errDeg > 0.35) {
+              // Adaptive responsiveness: ultra-steady for small tremor, crisp when panning across sky
+              const gain =
+                errDeg < 2.5
+                  ? 0.045
+                  : errDeg < 10
+                    ? 0.045 + ((errDeg - 2.5) / 7.5) * 0.135
+                    : Math.min(0.32, 0.18 + ((errDeg - 10) / 30) * 0.14);
+              const nx = sv[0] + (rv[0] - sv[0]) * gain;
+              const ny = sv[1] + (rv[1] - sv[1]) * gain;
+              const nz = sv[2] + (rv[2] - sv[2]) * gain;
+              const nLen = Math.hypot(nx, ny, nz) || 1;
+              sv[0] = nx / nLen;
+              sv[1] = ny / nLen;
+              sv[2] = nz / nLen;
+            }
+
+            const horiz = Math.hypot(sv[0], sv[1]);
+            const rawAlt = Math.asin(Math.max(-1, Math.min(1, sv[2]))) * RAD2DEG;
+            // Freeze azimuth smoothly near straight-up zenith so compass never spins wildly
+            if (horiz > 0.14) {
+              const targetAz = ((Math.atan2(sv[0], sv[1]) * RAD2DEG) + 360) % 360;
+              const dHold = ((targetAz - s.sensAzHold + 540) % 360) - 180;
+              const azBlend = Math.min(1, (horiz - 0.14) / 0.2);
+              s.sensAzHold = (s.sensAzHold + dHold * azBlend + 360) % 360;
+            }
+            s.az = s.sensAzHold;
+            s.alt = Math.max(-30, Math.min(89, rawAlt));
           }
 
           // Smooth auto-pan to target

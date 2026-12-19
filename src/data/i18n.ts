@@ -915,11 +915,12 @@ export function lc(lang: LangPack, s: string): string {
 
 export function personalizeText(
   text: string,
-  genderOrId: 'boy' | 'girl' | 'dwight' | 'nova' | 'vega' | 'lyra' | 'atlas'
+  genderOrId: 'boy' | 'girl' | 'nonbinary' | 'dwight' | 'nova' | 'vega' | 'lyra' | 'atlas'
 ): string {
   if (genderOrId === 'boy' || genderOrId === 'dwight') return text;
   const map: Record<string, { name: string; title: string }> = {
     girl: { name: 'Nova', title: 'Nova the Supernova' },
+    nonbinary: { name: 'Atlas', title: 'Atlas the Star-Bot' },
     nova: { name: 'Nova', title: 'Nova the Supernova' },
     vega: { name: 'Vega', title: 'Vega the Pulsar' },
     lyra: { name: 'Lyra', title: 'Lyra the Comet' },

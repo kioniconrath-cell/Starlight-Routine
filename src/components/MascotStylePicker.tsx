@@ -1,13 +1,15 @@
-import { CrewAccentKey, MascotId, MeteorColorKey, MeteorTypeKey, NovaColorKey } from '../types';
+import { CrewAccentKey, MascotGender, MascotId, MeteorColorKey, MeteorTypeKey, NovaColorKey } from '../types';
 import { CREW_ACCENTS, MASCOT_ROSTER, METEOR_COLORS, METEOR_TYPES, NOVA_COLORS } from '../data/mascotStyles';
 
 interface MascotStylePickerProps {
   mascotId: MascotId;
+  mascotGender?: MascotGender;
   novaColor: NovaColorKey;
   meteorType: MeteorTypeKey;
   meteorColor: MeteorColorKey;
   crewAccent: CrewAccentKey;
   onChangeMascot: (id: MascotId) => void;
+  onChangeMascotGender?: (gender: MascotGender) => void;
   onChangeNovaColor: (c: NovaColorKey) => void;
   onChangeMeteorType: (t: MeteorTypeKey) => void;
   onChangeMeteorColor: (c: MeteorColorKey) => void;
@@ -17,11 +19,13 @@ interface MascotStylePickerProps {
 
 export function MascotStylePicker({
   mascotId,
+  mascotGender,
   novaColor,
   meteorType,
   meteorColor,
   crewAccent,
   onChangeMascot,
+  onChangeMascotGender,
   onChangeNovaColor,
   onChangeMeteorType,
   onChangeMeteorColor,
@@ -239,6 +243,45 @@ export function MascotStylePicker({
           })}
         </div>
       </div>
+
+      {onChangeMascotGender && (
+        <div className="pt-2.5 border-t border-white/10 flex flex-col gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-[14px] font-semibold text-[#f4f1ff]">Buddy Identity</span>
+            <span className="text-[12px] text-[#b9c0e6]">
+              {mascotGender === 'nonbinary'
+                ? 'They / Them'
+                : mascotGender === 'girl'
+                  ? 'She / Her'
+                  : 'He / Him'}
+            </span>
+          </div>
+          <div className="segmented-track grid grid-cols-3 gap-1" role="group" aria-label="Buddy identity">
+            {(
+              [
+                { id: 'boy', label: 'Boy' },
+                { id: 'girl', label: 'Girl' },
+                { id: 'nonbinary', label: 'Non-binary' },
+              ] as { id: MascotGender; label: string }[]
+            ).map((opt) => {
+              const active = mascotGender === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => onChangeMascotGender(opt.id)}
+                  aria-pressed={active}
+                  className={`min-h-[38px] px-2 py-1 rounded-full text-[13px] font-semibold cursor-pointer transition-all whitespace-nowrap ${
+                    active ? 'btn-primary !shadow-none' : 'text-[#c3caeb] hover:text-white'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       <div className="pt-2.5 border-t border-white/10">{renderStylePanel()}</div>
     </div>

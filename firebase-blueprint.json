@@ -18,8 +18,8 @@
         },
         "mascotGender": {
           "type": "string",
-          "enum": ["boy", "girl"],
-          "description": "Mascot gender preset."
+          "enum": ["boy", "girl", "nonbinary"],
+          "description": "Mascot identity preset."
         },
         "mascotName": {
           "type": "string",

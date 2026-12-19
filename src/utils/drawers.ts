@@ -965,8 +965,8 @@ function drawFace(c: CanvasRenderingContext2D, m: number, R: number, L: DwightLo
   const D = '#2b2140';
   c.lineCap = 'round';
 
-  if (md === 'proud' || md === 'happy' || gender === 'girl') {
-    const blush = md === 'proud' ? 0.45 : gender === 'girl' ? 0.34 : 0.2;
+  if (md === 'proud' || md === 'happy' || gender === 'girl' || gender === 'nonbinary') {
+    const blush = md === 'proud' ? 0.45 : gender === 'girl' ? 0.34 : gender === 'nonbinary' ? 0.26 : 0.2;
     c.fillStyle = `rgba(255,120,150,${blush})`;
     [-0.4, 0.4].forEach((x) => {
       c.beginPath();

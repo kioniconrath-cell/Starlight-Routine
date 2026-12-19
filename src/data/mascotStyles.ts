@@ -205,7 +205,7 @@ export const MASCOT_ROSTER: MascotInfo[] = [
     id: 'atlas',
     name: 'Atlas',
     title: 'Atlas the Star-Bot',
-    gender: 'boy',
+    gender: 'nonbinary',
     track: '9-16',
     badge: '9–16',
     desc: 'Smooth visor-bot drone built for focus',

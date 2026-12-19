@@ -31,7 +31,7 @@ export const STUDIO_VOICES: {
 }[] = [
   { id: 'Puck', label: 'Puck', desc: 'Warm & Friendly · All 20 languages', suggestedGender: 'boy' },
   { id: 'Kore', label: 'Kore', desc: 'Warm & Gentle · All 20 languages', suggestedGender: 'girl' },
-  { id: 'Zephyr', label: 'Zephyr', desc: 'Bright & Airy · All 20 languages', suggestedGender: 'girl' },
+  { id: 'Zephyr', label: 'Zephyr', desc: 'Bright & Airy · All 20 languages', suggestedGender: 'any' },
   { id: 'Charon', label: 'Charon', desc: 'Calm & Deep · All 20 languages', suggestedGender: 'boy' },
   { id: 'Fenrir', label: 'Fenrir', desc: 'Playful & Bold · All 20 languages', suggestedGender: 'boy' },
 ];
@@ -68,12 +68,14 @@ export const AMB_STYLES: { id: AmbStyleKey; label: string }[] = [
 export function getMascotName(genderOrId: MascotGender | MascotId): string {
   if (genderOrId === 'boy') return 'Dwight';
   if (genderOrId === 'girl') return 'Nova';
+  if (genderOrId === 'nonbinary') return 'Atlas';
   return getMascotInfo(genderOrId).name;
 }
 
 export function getMascotTitle(genderOrId: MascotGender | MascotId): string {
   if (genderOrId === 'boy') return 'Dwight the Meteorite';
   if (genderOrId === 'girl') return 'Nova the Supernova';
+  if (genderOrId === 'nonbinary') return 'Atlas the Star-Bot';
   return getMascotInfo(genderOrId).title;
 }
 
@@ -174,13 +176,22 @@ export function loadState(): AppState {
     }
     const p = JSON.parse(raw) as Partial<AppState>;
     if (p.lang && I18N[p.lang]) d.lang = p.lang;
-    if (p.mascotGender === 'boy' || p.mascotGender === 'girl') {
+    const hasExplicitGender =
+      p.mascotGender === 'boy' || p.mascotGender === 'girl' || p.mascotGender === 'nonbinary';
+    if (hasExplicitGender && p.mascotGender) {
       d.mascotGender = p.mascotGender;
-      d.mascotId = p.mascotGender === 'girl' ? 'nova' : 'dwight';
+      d.mascotId =
+        p.mascotGender === 'girl'
+          ? 'nova'
+          : p.mascotGender === 'nonbinary'
+            ? 'atlas'
+            : 'dwight';
     }
     if (p.mascotId && MASCOT_ROSTER.some((m) => m.id === p.mascotId)) {
       d.mascotId = p.mascotId as MascotId;
-      d.mascotGender = getMascotInfo(d.mascotId).gender;
+      d.mascotGender = hasExplicitGender && p.mascotGender
+        ? p.mascotGender
+        : getMascotInfo(d.mascotId).gender;
     }
     if (p.crewAccent && CREW_ACCENTS.some((c) => c.id === p.crewAccent)) {
       d.crewAccent = p.crewAccent as CrewAccentKey;
