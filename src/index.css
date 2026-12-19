@@ -493,6 +493,10 @@
   max-height: 82vh;
 }
 
+.max-vh-modal {
+  max-height: calc(100vh - 2rem);
+}
+
 .modal-scroll {
   overscroll-behavior-y: contain;
   -webkit-overflow-scrolling: touch;
@@ -515,6 +519,10 @@
 
   .max-vh-82 {
     max-height: 82dvh;
+  }
+
+  .max-vh-modal {
+    max-height: calc(100dvh - 2rem - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
   }
 
   @media (orientation: landscape) {

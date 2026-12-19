@@ -767,7 +767,7 @@ export default function App() {
       )}
 
       {/* Main Content */}
-      <main className="relative z-10 flex-1 w-full px-3 sm:px-6 pt-4 pb-[max(6.5rem,calc(env(safe-area-inset-bottom)+5.5rem))] md:pb-24 flex flex-col items-center">
+      <main className="relative flex-1 w-full px-3 sm:px-6 pt-4 pb-[max(6.5rem,calc(env(safe-area-inset-bottom)+5.5rem))] md:pb-24 flex flex-col items-center">
         {/* Language & Sound Welcome Picker */}
         {screen === 'lang' && (
           <div className="w-full max-w-md mx-auto my-auto py-10 flex flex-col items-center gap-5 text-center">

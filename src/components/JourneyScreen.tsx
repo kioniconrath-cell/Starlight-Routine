@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   ChevronLeft,
   ChevronRight,
@@ -77,6 +78,8 @@ export function JourneyScreen({
 
   useEffect(() => {
     if (selectedIdx === null) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         onStopSpeaking();
@@ -84,7 +87,10 @@ export function JourneyScreen({
       }
     };
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKey);
+    };
   }, [selectedIdx, onStopSpeaking]);
 
   const loc = (s: string) => localizeEnglish(s, langCode);
@@ -320,56 +326,63 @@ export function JourneyScreen({
         </div>
       </div>
 
-      {/* Interactive World Discovery Modal */}
-      {selectedWorld && selectedIdx !== null && (
-        <div
-          className="fixed inset-0 z-50 bg-[#050817]/80 backdrop-blur-sm flex items-center justify-center p-4 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(5rem,calc(env(safe-area-inset-bottom)+1.5rem))] sm:pb-6"
-          role="dialog"
-          aria-modal="true"
-          aria-label={selectedWorld.n}
-          onClick={() => setSelectedIdx(null)}
-        >
+      {/* Interactive World Discovery Modal (portaled above header & sticky mobile nav) */}
+      {selectedWorld &&
+        selectedIdx !== null &&
+        typeof document !== 'undefined' &&
+        createPortal(
           <div
-            className="glass-card w-full max-w-lg max-vh-82 overflow-y-auto modal-scroll p-5 sm:p-6 space-y-4 border border-white/20 text-start relative pop-in"
-            onClick={(e) => e.stopPropagation()}
+            className="fixed inset-0 z-[120] bg-[#050817]/82 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))] pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))]"
+            role="dialog"
+            aria-modal="true"
+            aria-label={selectedWorld.n}
+            onClick={() => setSelectedIdx(null)}
           >
-            <button
-              type="button"
-              onClick={() => setSelectedIdx(null)}
-              aria-label="Close world details"
-              className="btn-glass w-10 h-10 flex items-center justify-center absolute top-3.5 right-3.5 cursor-pointer"
+            <div
+              className="glass-card w-full max-w-lg max-vh-modal flex flex-col overflow-hidden border border-white/20 text-start relative pop-in"
+              onClick={(e) => e.stopPropagation()}
             >
-              <X className="w-5 h-5" />
-            </button>
-
-            <div className="flex items-center gap-4 pr-10">
-              <div className={`shrink-0 ${!selectedUnlocked ? 'grayscale opacity-70' : ''}`}>
-                <PlanetCanvas
-                  planet={selectedWorld.k}
-                  width={150}
-                  height={150}
-                  cx={75}
-                  cy={75}
-                  radius={selectedWorld.k === 'saturn' || selectedWorld.k === 'uranus' ? 36 : 54}
-                  className="w-[82px] h-[82px]"
-                />
-              </div>
-              <div className="min-w-0 space-y-0.5">
-                <div className="text-[12px] font-semibold text-[#ffd07d]">
-                  {selectedWorld.typeLabel || 'Space World'} · {selectedWorld.ageHint}
+              {/* Pinned top header so the planet title and X button never scroll off or get cut off */}
+              <div className="shrink-0 flex items-center gap-3.5 p-4 sm:p-5 pb-3.5 border-b border-white/10 bg-[#10183a]/72">
+                <div className={`shrink-0 ${!selectedUnlocked ? 'grayscale opacity-70' : ''}`}>
+                  <PlanetCanvas
+                    planet={selectedWorld.k}
+                    width={150}
+                    height={150}
+                    cx={75}
+                    cy={75}
+                    radius={selectedWorld.k === 'saturn' || selectedWorld.k === 'uranus' ? 36 : 54}
+                    className="w-[64px] h-[64px] sm:w-[76px] sm:h-[76px]"
+                  />
                 </div>
-                <h2 className="text-2xl font-semibold text-[#f5f3ff] leading-tight">{selectedWorld.n}</h2>
-                <div className="text-[13px] text-[#6ff0b4]">
-                  {loc(isTeensTrack ? selectedWorld.themeTeens : selectedWorld.theme)}
+                <div className="min-w-0 flex-1 space-y-0.5">
+                  <div className="text-[11px] sm:text-[12px] font-semibold text-[#ffd07d] truncate">
+                    {selectedWorld.typeLabel || 'Space World'} · {selectedWorld.ageHint}
+                  </div>
+                  <h2 className="text-xl sm:text-2xl font-semibold text-[#f5f3ff] leading-tight truncate">
+                    {selectedWorld.n}
+                  </h2>
+                  <div className="text-[12px] sm:text-[13px] text-[#6ff0b4] truncate">
+                    {loc(isTeensTrack ? selectedWorld.themeTeens : selectedWorld.theme)}
+                  </div>
                 </div>
+                <button
+                  type="button"
+                  onClick={() => setSelectedIdx(null)}
+                  aria-label="Close world details"
+                  className="btn-glass w-10 h-10 !p-0 shrink-0 flex items-center justify-center cursor-pointer"
+                >
+                  <X className="w-5 h-5" />
+                </button>
               </div>
-            </div>
 
-            {selectedUnlocked ? (
-              <>
-                <p className="text-[15px] text-[#dce2f9] leading-relaxed">
-                  {loc(isTeensTrack ? selectedWorld.summaryTeens : selectedWorld.summary)}
-                </p>
+              {/* Scrollable card body */}
+              <div className="flex-1 min-h-0 overflow-y-auto modal-scroll p-4 sm:p-5 space-y-4">
+                {selectedUnlocked ? (
+                  <>
+                    <p className="text-[15px] text-[#dce2f9] leading-relaxed">
+                      {loc(isTeensTrack ? selectedWorld.summaryTeens : selectedWorld.summary)}
+                    </p>
 
                 {selectedWorld.specs && selectedWorld.specs.length > 0 && (
                   <div className="grid grid-cols-2 gap-2.5">
@@ -503,10 +516,12 @@ export function JourneyScreen({
                   </button>
                 </div>
               </div>
-            )}
-          </div>
-        </div>
-      )}
+                )}
+              </div>
+            </div>
+          </div>,
+          document.body
+        )}
     </div>
   );
 }

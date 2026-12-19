@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Download, Share, Smartphone, X } from 'lucide-react';
 import { usePWAInstall } from '../hooks/usePWAInstall';
 
@@ -9,6 +10,20 @@ interface PWAInstallButtonProps {
 export function PWAInstallButton({ compact = false }: PWAInstallButtonProps) {
   const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
   const [showGuide, setShowGuide] = useState(false);
+
+  useEffect(() => {
+    if (!showGuide) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setShowGuide(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [showGuide]);
 
   if (isInstalled) return null;
 
@@ -40,18 +55,20 @@ export function PWAInstallButton({ compact = false }: PWAInstallButtonProps) {
         </span>
       </button>
 
-      {showGuide && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label="Install Starlight Routine on your phone"
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))] bg-[#030612]/72 backdrop-blur-md"
-          onClick={() => setShowGuide(false)}
-        >
+      {showGuide &&
+        typeof document !== 'undefined' &&
+        createPortal(
           <div
-            className="glass-card w-full max-w-md max-vh-82 overflow-y-auto modal-scroll p-5 sm:p-6 flex flex-col gap-4 text-start"
-            onClick={(e) => e.stopPropagation()}
+            role="dialog"
+            aria-modal="true"
+            aria-label="Install Starlight Routine on your phone"
+            className="fixed inset-0 z-[120] flex items-center justify-center p-3 sm:p-5 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))] pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))] bg-[#030612]/76 backdrop-blur-md"
+            onClick={() => setShowGuide(false)}
           >
+            <div
+              className="glass-card w-full max-w-md max-vh-modal overflow-y-auto modal-scroll p-5 sm:p-6 flex flex-col gap-4 text-start"
+              onClick={(e) => e.stopPropagation()}
+            >
             <div className="flex items-start justify-between gap-3">
               <div className="flex items-center gap-3">
                 <img
@@ -111,9 +128,10 @@ export function PWAInstallButton({ compact = false }: PWAInstallButtonProps) {
             >
               Got it
             </button>
-          </div>
-        </div>
-      )}
+            </div>
+          </div>,
+          document.body
+        )}
     </>
   );
 }
