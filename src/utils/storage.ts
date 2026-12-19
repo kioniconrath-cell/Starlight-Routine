@@ -132,7 +132,7 @@ export function defaultState(): AppState {
       sameAsAccount: false,
     },
     audio: {
-      muted: true,
+      muted: false,
       narration: true,
       voiceSource: 'studio',
       studioVoice: 'Puck',

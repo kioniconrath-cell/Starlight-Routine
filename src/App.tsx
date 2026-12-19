@@ -89,6 +89,14 @@ export default function App() {
   });
 
   const [selectedLangDraft, setSelectedLangDraft] = useState<string>(() => appState.lang || 'en');
+  const [startWithSoundDraft, setStartWithSoundDraft] = useState<boolean>(true);
+  const [mutedBannerDismissed, setMutedBannerDismissed] = useState<boolean>(() => {
+    try {
+      return sessionStorage.getItem('starlight_sound_banner_dismissed') === '1';
+    } catch {
+      return false;
+    }
+  });
   const [activeMission, setActiveMission] = useState<MissionPack | null>(null);
   const [missionIdx, setMissionIdx] = useState(0);
   const [mood, setMood] = useState<DwightMood>('happy');
@@ -365,7 +373,31 @@ export default function App() {
   };
 
   const updateAudio = (patch: Partial<AudioSettings>) => {
-    setAppState((prev) => ({ ...prev, audio: { ...prev.audio, ...patch } }));
+    setAppState((prev) => {
+      const nextAudio = { ...prev.audio, ...patch };
+      if (patch.muted === false) {
+        spaceAudio.sync(nextAudio);
+        spaceAudio.unlock();
+      }
+      return { ...prev, audio: nextAudio };
+    });
+  };
+
+  const handleTurnSoundOnNow = () => {
+    const nextAudio: AudioSettings = { ...appState.audio, muted: false };
+    setAppState((prev) => ({ ...prev, audio: { ...prev.audio, muted: false } }));
+    spaceAudio.sync(nextAudio);
+    spaceAudio.unlock();
+    spaceAudio.playSfx('chime', nextAudio);
+  };
+
+  const handleDismissMutedBanner = () => {
+    setMutedBannerDismissed(true);
+    try {
+      sessionStorage.setItem('starlight_sound_banner_dismissed', '1');
+    } catch {
+      // ignore storage errors
+    }
   };
 
   const handleSelectLanguage = (code: string) => {
@@ -377,7 +409,17 @@ export default function App() {
   };
 
   const handleLanguageContinue = () => {
-    setAppState((prev) => ({ ...prev, lang: selectedLangDraft }));
+    const nextAudio: AudioSettings = { ...appState.audio, muted: !startWithSoundDraft };
+    setAppState((prev) => ({
+      ...prev,
+      lang: selectedLangDraft,
+      audio: { ...prev.audio, muted: !startWithSoundDraft },
+    }));
+    if (startWithSoundDraft) {
+      spaceAudio.sync(nextAudio);
+      spaceAudio.unlock();
+      spaceAudio.playSfx('chime', nextAudio);
+    }
     setScreen(appState.pts ? 'home' : 'draw');
   };
 
@@ -588,13 +630,22 @@ export default function App() {
 
             <button
               type="button"
-              onClick={() => updateAudio({ muted: !appState.audio.muted })}
+              onClick={() => {
+                if (appState.audio.muted) {
+                  handleTurnSoundOnNow();
+                } else {
+                  updateAudio({ muted: true });
+                }
+              }}
               aria-label={appState.audio.muted ? 'Turn sound on' : 'Turn sound off'}
-              className={`min-h-[42px] min-w-[42px] flex items-center justify-center cursor-pointer ${
-                appState.audio.muted ? 'btn-glass text-[#c3caeb]' : 'btn-glass-active'
+              className={`min-h-[42px] px-3 flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap ${
+                appState.audio.muted ? 'btn-glass text-[#ffe09a] border-[#ffc060]/45' : 'btn-glass-active'
               }`}
             >
-              {appState.audio.muted ? <VolumeX className="w-5 h-5" /> : <Volume2 className="w-5 h-5" />}
+              {appState.audio.muted ? <VolumeX className="w-5 h-5 shrink-0" /> : <Volume2 className="w-5 h-5 shrink-0" />}
+              <span className="hidden sm:inline text-[13px] font-medium">
+                {appState.audio.muted ? 'Sound Off' : 'Sound On'}
+              </span>
             </button>
           </div>
         </header>
@@ -625,9 +676,42 @@ export default function App() {
         </nav>
       )}
 
+      {/* Gentle top prompt if sound is currently muted (for returning users & sensory clarity) */}
+      {isReady && appState.audio.muted && !mutedBannerDismissed && !appState.accessibility.visualOnly && (
+        <div
+          role="region"
+          aria-label="Sound prompt"
+          className="relative z-20 w-full max-w-xl mx-auto px-4 pt-3"
+        >
+          <div className="glass-panel px-4 py-2.5 flex flex-wrap items-center justify-between gap-2.5 border border-[#ffc060]/35">
+            <div className="flex items-center gap-2 text-[14px] text-[#f4f1ff] font-medium">
+              <VolumeX className="w-4 h-4 text-[#ffc060] shrink-0" />
+              <span>Sound is currently muted</span>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={handleTurnSoundOnNow}
+                className="btn-primary px-3.5 py-1.5 min-h-[36px] text-[13px] font-semibold cursor-pointer whitespace-nowrap flex items-center gap-1.5"
+              >
+                <Volume2 className="w-4 h-4" />
+                <span>Turn Sound On</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleDismissMutedBanner}
+                className="btn-glass px-3 py-1.5 min-h-[36px] text-[13px] font-medium text-[#c3caeb] cursor-pointer whitespace-nowrap"
+              >
+                Keep Quiet
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Main Content */}
       <main className="relative z-10 flex-1 w-full px-4 sm:px-6 pt-4 pb-28 md:pb-24 flex flex-col items-center">
-        {/* Language Picker */}
+        {/* Language & Sound Welcome Picker */}
         {screen === 'lang' && (
           <div className="w-full max-w-md mx-auto my-auto py-10 flex flex-col items-center gap-5 text-center">
             <div className="w-24 h-24 rounded-full bg-[#1a224e]/75 border border-[#b9c0e6]/30 flex items-center justify-center backdrop-blur-md">
@@ -647,6 +731,36 @@ export default function App() {
                 </option>
               ))}
             </select>
+
+            <div className="w-full flex flex-col gap-2">
+              <span className="text-[14px] text-[#c3caeb] font-medium">How would you like to start sound?</span>
+              <div className="grid grid-cols-2 gap-2.5 w-full" role="group" aria-label="Starting sound mode">
+                <button
+                  type="button"
+                  onClick={() => setStartWithSoundDraft(true)}
+                  className={`min-h-[52px] px-3 py-2.5 rounded-2xl flex items-center justify-center gap-2 text-[15px] font-semibold cursor-pointer transition-all ${
+                    startWithSoundDraft ? 'btn-glass-active' : 'btn-glass text-[#c3caeb]'
+                  }`}
+                >
+                  <Volume2 className="w-5 h-5 shrink-0" />
+                  <span>Sound On</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setStartWithSoundDraft(false)}
+                  className={`min-h-[52px] px-3 py-2.5 rounded-2xl flex items-center justify-center gap-2 text-[15px] font-semibold cursor-pointer transition-all ${
+                    !startWithSoundDraft ? 'btn-glass-active' : 'btn-glass text-[#c3caeb]'
+                  }`}
+                >
+                  <VolumeX className="w-5 h-5 shrink-0" />
+                  <span>Quiet Mode</span>
+                </button>
+              </div>
+              <span className="text-[12px] text-[#9aa5d4]">
+                You can switch sound, volume, and voice anytime from the top corner or Parent Settings.
+              </span>
+            </div>
+
             <button
               type="button"
               onClick={handleLanguageContinue}
