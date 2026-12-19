@@ -22,7 +22,7 @@ export const OUT_META: Record<OutfitKey, [string, string]> = {
 
 export const I18N: Record<string, LangPack> = {
   en: {
-    n: 'English',
+    n: 'English (US)',
     code: 'en',
     draw_h: 'Draw Dwight',
     hint: 'Draw any shape with your finger, or move your mouse over the box. Dwight will turn it into a meteorite.',
@@ -569,6 +569,7 @@ export const I18N: Record<string, LangPack> = {
 
 export const CONT: Record<string, string> = {
   en: 'Continue',
+  'en-GB': 'Continue',
   es: 'Continuar',
   fr: 'Continuer',
   de: 'Weiter',
@@ -647,6 +648,7 @@ function addL(s: string) {
 
 export const NAV_STARS: Record<string, string> = {
   en: 'Stars',
+  'en-GB': 'Stars',
   es: 'Estrellas',
   fr: 'Étoiles',
   de: 'Sterne',
@@ -859,6 +861,18 @@ Object.keys(PL_PHRASES).forEach((k) => {
   }
 });
 
+// Add British English (en-GB) inheriting from American English (en) with UK phrasing
+I18N['en-GB'] = {
+  ...I18N.en,
+  n: 'English (UK)',
+  code: 'en-GB',
+  hint: 'Draw any shape with your finger, or move your mouse over the box. Dwight will turn it into a meteorite.',
+  steps: ['Brush your teeth', 'Get dressed', 'Put on your shoes'],
+  proto: 'Saved locally on this device only. Nothing you draw or change leaves this page.',
+  v_nosup: 'Speech voices are not supported on this browser.',
+  st_m_sens_cal: 'Compass accuracy is low—gently move your phone in a figure-of-8 to calibrate.',
+};
+
 // Fix small typo in Italian phrase
 if (I18N.it && I18N.it.w_pl) {
   I18N.it.w_pl[1] = 'Sto esplorando la Luna!';
@@ -893,6 +907,84 @@ export function stepPic(s: string): string {
 
 export function getLangPack(code: string | null): LangPack {
   return (code && I18N[code]) || I18N.en;
+}
+
+/**
+ * Free, offline automatic language & region detection using the browser's built-in settings.
+ * Defaults to American English ('en') unless the device explicitly prefers UK/Commonwealth English
+ * or another supported language.
+ */
+export function detectDefaultLang(): string {
+  if (typeof navigator === 'undefined') return 'en';
+  const list = Array.isArray(navigator.languages) && navigator.languages.length
+    ? navigator.languages
+    : navigator.language
+      ? [navigator.language]
+      : [];
+
+  for (const raw of list) {
+    const tag = String(raw || '').trim().toLowerCase();
+    if (!tag) continue;
+    if (/^en-(gb|ie|au|nz|za|in)\b/.test(tag)) return 'en-GB';
+    if (tag.startsWith('en')) return 'en';
+    const base = tag.split('-')[0];
+    if (I18N[base]) return base;
+  }
+  return 'en';
+}
+
+const US_TO_UK_RULES: [RegExp, string][] = [
+  [/\bstuffed animals\b/gi, 'soft toys'],
+  [/\blaundry hamper\b/gi, 'washing basket'],
+  [/\bhamper\b/gi, 'washing basket'],
+  [/\bpajamas\b/gi, 'pyjamas'],
+  [/\bbackpack\b/gi, 'rucksack'],
+  [/\bsneakers\b/gi, 'trainers'],
+  [/\btrash\b/gi, 'rubbish'],
+  [/\bsoccer\b/gi, 'football'],
+  [/\bcookies\b/gi, 'biscuits'],
+  [/\bcookie\b/gi, 'biscuit'],
+  [/\bsweater\b/gi, 'jumper'],
+  [/\bbackyard\b/gi, 'garden'],
+  [/\byard\b/gi, 'garden'],
+  [/\bband-aid\b/gi, 'plaster'],
+  [/\bdiaper\b/gi, 'nappy'],
+  [/\bfavorite\b/gi, 'favourite'],
+  [/\bcolors\b/gi, 'colours'],
+  [/\bcolor\b/gi, 'colour'],
+  [/\borganizer\b/gi, 'organiser'],
+  [/\borganize\b/gi, 'organise'],
+  [/\bsanitize\b/gi, 'sanitise'],
+  [/\bcenter\b/gi, 'centre'],
+  [/\bneighborhood\b/gi, 'neighbourhood'],
+  [/\bneighbor\b/gi, 'neighbour'],
+  [/\bpractice\b/gi, 'practise'],
+  [/\bgray\b/gi, 'grey'],
+  [/\bairplane\b/gi, 'aeroplane'],
+  [/\bflashlight\b/gi, 'torch'],
+  [/\bmom\b/gi, 'mum'],
+  [/\bMom\b/g, 'Mum'],
+  [/\bkilometers\b/gi, 'kilometres'],
+  [/\bkilometer\b/gi, 'kilometre'],
+  [/\bmeters\b/gi, 'metres'],
+  [/\bmeter\b/gi, 'metre'],
+];
+
+/**
+ * Localizes English mission/world copy between American English (default) and British English.
+ */
+export function localizeEnglish(text: string, langCode: string): string {
+  if (!text || langCode !== 'en-GB') return text;
+  let out = text;
+  for (const [pattern, replacement] of US_TO_UK_RULES) {
+    out = out.replace(pattern, (match) => {
+      if (match[0] === match[0].toUpperCase() && match[0] !== match[0].toLowerCase()) {
+        return replacement.charAt(0).toUpperCase() + replacement.slice(1);
+      }
+      return replacement;
+    });
+  }
+  return out;
 }
 
 export function tr<K extends keyof LangPack>(lang: LangPack, key: K): NonNullable<LangPack[K]> {

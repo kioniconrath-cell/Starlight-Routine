@@ -174,11 +174,14 @@ export interface GrowthWorld {
   k: PlanetKey;
   n: string;
   ageHint: string;
+  typeLabel?: string;
   theme: string;
   themeTeens: string;
   summary: string;
   summaryTeens: string;
   fact: string;
+  moreFacts?: string[];
+  specs?: { label: string; value: string }[];
   color: string;
   o?: OutfitKey;
   outfitLabel?: string;

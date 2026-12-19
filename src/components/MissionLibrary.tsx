@@ -9,6 +9,7 @@ import {
   getAgesForTrack,
 } from '../data/missions';
 import { PlanetCanvas } from './PlanetCanvas';
+import { localizeEnglish } from '../data/i18n';
 
 interface MissionLibraryProps {
   ageTrack: AgeTrack;
@@ -21,7 +22,9 @@ interface MissionLibraryProps {
   starsEarned: number;
   stage: number;
   mascotName: string;
+  langCode: string;
   onLaunchMission: (mission: MissionPack) => void;
+  onOpenJourney?: () => void;
 }
 
 export function MissionLibrary({
@@ -35,8 +38,11 @@ export function MissionLibrary({
   starsEarned,
   stage,
   mascotName,
+  langCode,
   onLaunchMission,
+  onOpenJourney,
 }: MissionLibraryProps) {
+  const loc = (s: string) => localizeEnglish(s, langCode);
   const [catFilter, setCatFilter] = useState<'all' | MissionCategory>('all');
   const isTeens = ageTrack === '9-16';
   const trackAges = getAgesForTrack(ageTrack);
@@ -142,8 +148,8 @@ export function MissionLibrary({
           </div>
           <p className="text-[15px] text-[#b9c0e6]">
             {isMaxWorld
-              ? `You reached ${curWorld.n}! Keep leveling up across all 16 worlds.`
-              : `Next growth world: ${nextWorld.n} (${isTeens ? nextWorld.themeTeens : nextWorld.theme}) — ${needMore} more mission${needMore === 1 ? '' : 's'} to unlock!`}
+              ? `You reached ${curWorld.n}! All 16 growth worlds are unlocked.`
+              : `Next growth world: ${nextWorld.n} (${loc(isTeens ? nextWorld.themeTeens : nextWorld.theme)}) — ${needMore} more mission${needMore === 1 ? '' : 's'} to unlock!`}
           </p>
           <div className="w-full h-3.5 bg-[#070b1c]/80 rounded-full overflow-hidden">
             <div
@@ -151,6 +157,20 @@ export function MissionLibrary({
               style={{ width: `${Math.max(4, pct)}%` }}
             />
           </div>
+          {onOpenJourney && (
+            <div className="pt-0.5 flex flex-wrap items-center justify-center md:justify-between gap-2 text-[13px] text-[#c3caeb]">
+              <span className="tabular-nums">
+                {stage + 1} / {GROWTH_WORLDS.length} worlds unlocked
+              </span>
+              <button
+                type="button"
+                onClick={onOpenJourney}
+                className="text-[#ffd07d] hover:underline font-semibold cursor-pointer"
+              >
+                Open Journey Map →
+              </button>
+            </div>
+          )}
         </div>
       </div>
 
@@ -230,9 +250,9 @@ export function MissionLibrary({
                     {m.emoji}
                   </span>
                   <div className="min-w-0">
-                    <h2 className="text-[19px] font-semibold text-[#f5f3ff] leading-tight">{m.title}</h2>
+                    <h2 className="text-[19px] font-semibold text-[#f5f3ff] leading-tight">{loc(m.title)}</h2>
                     <div className="text-[13px] text-[#c3caeb]">
-                      {m.isCustom ? `Family · ${m.growthFocus}` : m.growthFocus}
+                      {m.isCustom ? `Family · ${loc(m.growthFocus)}` : loc(m.growthFocus)}
                     </div>
                   </div>
                 </div>
@@ -251,7 +271,7 @@ export function MissionLibrary({
                 {m.steps.map((st, idx) => (
                   <li key={idx} className="flex items-start gap-2">
                     <span className="text-[#ffd07d] font-semibold tabular-nums">{idx + 1}.</span>
-                    <span>{st}</span>
+                    <span>{loc(st)}</span>
                   </li>
                 ))}
               </ul>

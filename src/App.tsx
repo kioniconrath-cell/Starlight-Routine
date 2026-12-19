@@ -3,7 +3,6 @@ import {
   Compass,
   Home,
   ListChecks,
-  Lock,
   Pencil,
   Rocket,
   Settings,
@@ -35,9 +34,11 @@ import {
   CONT,
   I18N,
   NAV_STARS,
+  detectDefaultLang,
   fmt,
   getLangPack,
   lc,
+  localizeEnglish,
   personalizeText,
   stepPic,
   tr,
@@ -53,6 +54,7 @@ import { DwightCanvas } from './components/DwightCanvas';
 import { PlanetCanvas } from './components/PlanetCanvas';
 import { DrawScreen } from './components/DrawScreen';
 import { MissionLibrary } from './components/MissionLibrary';
+import { JourneyScreen } from './components/JourneyScreen';
 import { StarExplorer } from './components/StarExplorer';
 import { ParentSettings } from './components/ParentSettings';
 import { PWAInstallButton } from './components/PWAInstallButton';
@@ -88,7 +90,7 @@ export default function App() {
     return 'home';
   });
 
-  const [selectedLangDraft, setSelectedLangDraft] = useState<string>(() => appState.lang || 'en');
+  const [selectedLangDraft, setSelectedLangDraft] = useState<string>(() => appState.lang || detectDefaultLang());
   const [startWithSoundDraft, setStartWithSoundDraft] = useState<boolean>(true);
   const [mutedBannerDismissed, setMutedBannerDismissed] = useState<boolean>(() => {
     try {
@@ -105,8 +107,11 @@ export default function App() {
   const [missionBubble, setMissionBubble] = useState('');
   const [winBubble, setWinBubble] = useState('');
   const [winText, setWinText] = useState('');
+  const [lastUnlockStage, setLastUnlockStage] = useState<number | null>(null);
+  const [openWorldIdx, setOpenWorldIdx] = useState<number | null>(null);
 
   const lang = useMemo(() => getLangPack(appState.lang || selectedLangDraft), [appState.lang, selectedLangDraft]);
+  const loc = useCallback((s: string) => localizeEnglish(s, lang.code), [lang.code]);
   const dwightPoints = appState.pts || defaultShapeRef.current;
   const mascotId = appState.mascotId;
   const mascotName = getMascotName(mascotId);
@@ -122,14 +127,34 @@ export default function App() {
     return lang.steps;
   }, [activeMission, appState.isCustomSteps, appState.customSteps, lang.steps]);
 
+  // Always derive true unlocked stage from both saved stage and completed missions so nothing ever stays stuck locked
+  const effectiveMissionsDone = Math.max(
+    appState.stats.missionsCompleted,
+    appState.stats.completedMissionIds.length
+  );
+  const effectiveStage = Math.max(appState.stage, stageForMissionCount(effectiveMissionsDone));
+
+  useEffect(() => {
+    if (effectiveStage > appState.stage || effectiveMissionsDone > appState.stats.missionsCompleted) {
+      setAppState((prev) => ({
+        ...prev,
+        stage: Math.max(prev.stage, effectiveStage),
+        stats: {
+          ...prev.stats,
+          missionsCompleted: Math.max(prev.stats.missionsCompleted, effectiveMissionsDone),
+        },
+      }));
+    }
+  }, [effectiveStage, effectiveMissionsDone, appState.stage, appState.stats.missionsCompleted]);
+
   const unlockedOutfits = useMemo(() => {
     const set = new Set<OutfitKey>(['none']);
-    for (let i = 0; i <= appState.stage; i++) {
+    for (let i = 0; i <= effectiveStage; i++) {
       const o = GROWTH_WORLDS[i]?.o;
       if (o) set.add(o);
     }
     return set;
-  }, [appState.stage]);
+  }, [effectiveStage]);
 
   // Boot Firestore connection check & Auth subscription
   useEffect(() => {
@@ -435,8 +460,10 @@ export default function App() {
   const startMissionPack = (mission: MissionPack | null) => {
     setActiveMission(mission);
     setMissionIdx(0);
+    setLastUnlockStage(null);
     const list = mission ? mission.steps : appState.isCustomSteps && appState.customSteps?.length ? appState.customSteps : lang.steps;
-    const firstText = p(fmt(tr(lang, 'first'), lc(lang, list[0] || '')));
+    const firstStep = loc(list[0] || '');
+    const firstText = p(fmt(tr(lang, 'first'), lc(lang, firstStep)));
     setMissionBubble(firstText);
     setScreen('mission');
     speakAndReact(firstText, 'happy', 2800);
@@ -444,52 +471,71 @@ export default function App() {
 
   const handleMissionDone = () => {
     const next = missionIdx + 1;
-    setAppState((prev) => ({
-      ...prev,
-      stats: { ...prev.stats, stepsCompleted: prev.stats.stepsCompleted + 1 },
-    }));
 
     if (next < steps.length) {
-      setMissionIdx(next);
-      playSfx('chime');
-      const nextText = p(fmt(tr(lang, 'next'), lc(lang, steps[next])));
-      setMissionBubble(nextText);
-      speakAndReact(nextText, 'proud', 2600);
-    } else {
-      const earnedXp = activeMission?.xp || 10;
-      const newCompletedCount = appState.stats.missionsCompleted + 1;
-      const computedStage = Math.max(appState.stage, stageForMissionCount(newCompletedCount));
-      const arrivedNew = computedStage > appState.stage;
-      const rewardOutfit = arrivedNew && GROWTH_WORLDS[computedStage]?.o ? GROWTH_WORLDS[computedStage].o! : appState.outfit;
-      const newCompletedIds =
-        activeMission && !appState.stats.completedMissionIds.includes(activeMission.id)
-          ? [...appState.stats.completedMissionIds, activeMission.id]
-          : appState.stats.completedMissionIds;
-
       setAppState((prev) => ({
         ...prev,
-        stage: computedStage,
-        outfit: arrivedNew ? rewardOutfit : prev.outfit,
+        stats: { ...prev.stats, stepsCompleted: prev.stats.stepsCompleted + 1 },
+      }));
+      setMissionIdx(next);
+      playSfx('chime');
+      const nextStepText = loc(steps[next]);
+      const nextText = p(fmt(tr(lang, 'next'), lc(lang, nextStepText)));
+      setMissionBubble(nextText);
+      speakAndReact(nextText, 'proud', 2600);
+      return;
+    }
+
+    const earnedXp = activeMission?.xp || 10;
+    const prevStage = effectiveStage;
+    const nextCompletedIds =
+      activeMission && !appState.stats.completedMissionIds.includes(activeMission.id)
+        ? [...appState.stats.completedMissionIds, activeMission.id]
+        : appState.stats.completedMissionIds;
+    const nextCompletedCount = Math.max(
+      appState.stats.missionsCompleted + 1,
+      nextCompletedIds.length
+    );
+    const computedStage = Math.max(prevStage, stageForMissionCount(nextCompletedCount));
+    const arrivedNew = computedStage > prevStage;
+    const rewardWorld = GROWTH_WORLDS[computedStage] || GROWTH_WORLDS[0];
+    const rewardOutfit = arrivedNew && rewardWorld.o ? rewardWorld.o : undefined;
+
+    setAppState((prev) => {
+      const mergedIds =
+        activeMission && !prev.stats.completedMissionIds.includes(activeMission.id)
+          ? [...prev.stats.completedMissionIds, activeMission.id]
+          : prev.stats.completedMissionIds;
+      const mergedCount = Math.max(prev.stats.missionsCompleted + 1, mergedIds.length);
+      const mergedStage = Math.max(prev.stage, stageForMissionCount(mergedCount));
+      const gainedOutfit = mergedStage > prev.stage && GROWTH_WORLDS[mergedStage]?.o
+        ? GROWTH_WORLDS[mergedStage].o!
+        : prev.outfit;
+      return {
+        ...prev,
+        stage: mergedStage,
+        outfit: gainedOutfit,
         stats: {
           ...prev.stats,
-          missionsCompleted: newCompletedCount,
+          stepsCompleted: prev.stats.stepsCompleted + 1,
+          missionsCompleted: mergedCount,
           starsEarned: prev.stats.starsEarned + earnedXp,
           lastMissionDate: new Date().toISOString().slice(0, 10),
-          completedMissionIds: newCompletedIds,
+          completedMissionIds: mergedIds,
         },
-      }));
+      };
+    });
 
-      const worldName = GROWTH_WORLDS[computedStage]?.n || 'Earth';
-      const completeMsg = p(tr(lang, 'complete'));
-      const flightLine = arrivedNew
-        ? `${mascotTitle} flew to ${worldName}! (+${earnedXp} stars)`
-        : `Awesome! You earned +${earnedXp} stars exploring ${worldName}.`;
-      setWinBubble(completeMsg);
-      setWinText(flightLine);
-      setScreen('win');
-      playSfx('win');
-      speakAndReact(completeMsg, 'proud', 3400);
-    }
+    setLastUnlockStage(arrivedNew ? computedStage : null);
+    const completeMsg = p(tr(lang, 'complete'));
+    const flightLine = arrivedNew
+      ? `${mascotTitle} unlocked ${rewardWorld.n}!${rewardOutfit && rewardWorld.outfitLabel ? ` New gear unlocked: ${rewardWorld.outfitEmoji} ${rewardWorld.outfitLabel}!` : ''} (+${earnedXp} stars)`
+      : `Awesome! You earned +${earnedXp} stars exploring ${rewardWorld.n}.`;
+    setWinBubble(completeMsg);
+    setWinText(flightLine);
+    setScreen('win');
+    playSfx('win');
+    speakAndReact(arrivedNew ? `${completeMsg} ${rewardWorld.n} is now unlocked!` : completeMsg, 'proud', 3600);
   };
 
   const handleTapDwightHome = () => {
@@ -542,10 +588,12 @@ export default function App() {
   const handleEraseAll = () => {
     clearSavedState();
     setAppState(defaultState());
-    setSelectedLangDraft('en');
+    setSelectedLangDraft(detectDefaultLang());
     setScreen('lang');
     setActiveMission(null);
     setMissionIdx(0);
+    setLastUnlockStage(null);
+    setOpenWorldIdx(null);
     setParentUnlocked(false);
   };
 
@@ -566,9 +614,10 @@ export default function App() {
     setScreen(id);
   };
 
-  const currentWorld = GROWTH_WORLDS[appState.stage] || GROWTH_WORLDS[0];
+  const currentWorld = GROWTH_WORLDS[effectiveStage] || GROWTH_WORLDS[0];
   const isTeensTrack = appState.ageTrack === '9-16';
-  const currentStep = steps[missionIdx] || steps[0] || '';
+  const currentStepRaw = steps[missionIdx] || steps[0] || '';
+  const currentStep = loc(currentStepRaw);
   const fuelPct = steps.length ? Math.round((missionIdx / steps.length) * 100) : 0;
   const isReady = screen !== 'lang';
   const showCaptions = appState.accessibility.captions || appState.accessibility.visualOnly;
@@ -906,11 +955,13 @@ export default function App() {
             }
             customMissions={appState.customMissions}
             completedIds={appState.stats.completedMissionIds}
-            missionsCompleted={appState.stats.missionsCompleted}
+            missionsCompleted={effectiveMissionsDone}
             starsEarned={appState.stats.starsEarned}
-            stage={appState.stage}
+            stage={effectiveStage}
             mascotName={mascotName}
+            langCode={lang.code}
             onLaunchMission={(m) => startMissionPack(m)}
+            onOpenJourney={() => setScreen('journey')}
           />
         )}
 
@@ -943,7 +994,7 @@ export default function App() {
 
             <div className="w-full space-y-2">
               <div className="flex items-center justify-between text-[16px] text-[#b9c0e6] px-1">
-                <span>{activeMission ? activeMission.title : tr(lang, 'mname')}</span>
+                <span>{activeMission ? loc(activeMission.title) : tr(lang, 'mname')}</span>
                 <span className="tabular-nums">
                   {missionIdx + 1} / {steps.length}
                 </span>
@@ -1009,13 +1060,47 @@ export default function App() {
             />
             <h1 className="text-3xl font-semibold text-[#f4f1ff]">{tr(lang, 'win_h')}</h1>
             <p className="text-[18px] text-[#b9c0e6] max-w-md">{winText}</p>
+            {lastUnlockStage !== null && GROWTH_WORLDS[lastUnlockStage] && (
+              <div className="glass-card w-full max-w-sm p-4 flex items-center gap-3.5 border border-[#6ff0b4]/45 text-start pop-in">
+                <PlanetCanvas
+                  planet={GROWTH_WORLDS[lastUnlockStage].k}
+                  width={120}
+                  height={120}
+                  cx={60}
+                  cy={60}
+                  radius={GROWTH_WORLDS[lastUnlockStage].k === 'saturn' || GROWTH_WORLDS[lastUnlockStage].k === 'uranus' ? 28 : 42}
+                  className="w-[62px] h-[62px] shrink-0"
+                />
+                <div className="min-w-0 flex-1 space-y-0.5">
+                  <div className="text-[12px] font-semibold text-[#6ff0b4] uppercase tracking-wide">
+                    New World Unlocked!
+                  </div>
+                  <div className="text-[18px] font-semibold text-[#f5f3ff] leading-tight">
+                    {GROWTH_WORLDS[lastUnlockStage].n}
+                  </div>
+                  {GROWTH_WORLDS[lastUnlockStage].outfitLabel && (
+                    <div className="text-[13px] text-[#ffd07d]">
+                      + Gear: {GROWTH_WORLDS[lastUnlockStage].outfitEmoji}{' '}
+                      {GROWTH_WORLDS[lastUnlockStage].outfitLabel}
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
             <div className="flex flex-wrap justify-center gap-3">
               <button
                 type="button"
-                onClick={() => setScreen('journey')}
+                onClick={() => {
+                  if (lastUnlockStage !== null) {
+                    setOpenWorldIdx(lastUnlockStage);
+                  }
+                  setScreen('journey');
+                }}
                 className="btn-primary min-h-[54px] px-7 py-3 text-[19px] cursor-pointer whitespace-nowrap"
               >
-                See Growth Planets
+                {lastUnlockStage !== null && GROWTH_WORLDS[lastUnlockStage]
+                  ? `Explore ${GROWTH_WORLDS[lastUnlockStage].n}`
+                  : 'See Growth Planets'}
               </button>
               <button
                 type="button"
@@ -1028,124 +1113,26 @@ export default function App() {
           </div>
         )}
 
-        {/* 16 Developmental Growth Planets & 10 Outfits */}
+        {/* 16 Interactive Growth Planets & Gear */}
         {screen === 'journey' && (
-          <div className="w-full max-w-5xl mx-auto flex flex-col items-center gap-6">
-            <div className="text-center space-y-3">
-              <h1 className="text-3xl font-semibold text-[#f5f3ff]">{mascotName}’s 16 Growth Worlds</h1>
-              <p className="text-[16px] text-[#c3caeb] max-w-xl mx-auto">
-                Complete missions to travel from Earth to the Orion Nebula — each world matches your growth!
-              </p>
-              <div
-                role="group"
-                aria-label="Choose planet theme age track"
-                className="segmented-track inline-flex items-center gap-1"
-              >
-                <button
-                  type="button"
-                  onClick={() => handleChangeTrack('3-8')}
-                  className={`min-h-[38px] px-5 py-1 rounded-full text-[14px] font-semibold cursor-pointer whitespace-nowrap ${
-                    !isTeensTrack ? 'btn-primary' : 'text-[#c3caeb] hover:text-[#f5f3ff]'
-                  }`}
-                >
-                  Ages 3–8 Themes
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleChangeTrack('9-16')}
-                  className={`min-h-[38px] px-5 py-1 rounded-full text-[14px] font-semibold cursor-pointer whitespace-nowrap ${
-                    isTeensTrack ? 'btn-mint' : 'text-[#c3caeb] hover:text-[#f5f3ff]'
-                  }`}
-                >
-                  Ages 9–16 Themes
-                </button>
-              </div>
-            </div>
-
-            <div className="w-full grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-              {GROWTH_WORLDS.map((w, i) => {
-                const isHere = i === appState.stage;
-                const isDone = i <= appState.stage;
-                return (
-                  <div
-                    key={w.k}
-                    className={`flex flex-col gap-3 p-4 transition-opacity ${
-                      isHere
-                        ? 'choice-card-amber opacity-100'
-                        : isDone
-                          ? 'choice-card-mint opacity-100'
-                          : 'choice-card opacity-75'
-                    }`}
-                  >
-                    <div className="flex items-center gap-3">
-                      <PlanetCanvas
-                        planet={w.k}
-                        width={120}
-                        height={120}
-                        cx={60}
-                        cy={60}
-                        radius={w.k === 'saturn' || w.k === 'uranus' ? 28 : 42}
-                        className="w-[64px] h-[64px] shrink-0"
-                      />
-                      <div className="min-w-0 flex-1 text-start">
-                        <div className="text-[12px] font-semibold text-[#ffc060]">
-                          {w.ageHint} · {w.missionsNeeded} missions
-                        </div>
-                        <div className="text-[18px] font-semibold text-[#f4f1ff] leading-tight">{w.n}</div>
-                        <div className="text-[12px] text-[#6ff0b4]">
-                          {isTeensTrack ? w.themeTeens : w.theme}
-                        </div>
-                      </div>
-                    </div>
-                    <p className="text-[13px] text-[#d5dcf7] leading-snug text-start">
-                      {isTeensTrack ? w.summaryTeens : w.summary}
-                    </p>
-                    <p className="text-[12px] text-[#b9c0e6] italic text-start">★ {w.fact}</p>
-                  </div>
-                );
-              })}
-            </div>
-
-            <div className="w-full flex flex-col items-center gap-3 pt-2">
-              <p className="text-[20px] font-semibold text-[#f4f1ff]">Outfits for {mascotName}</p>
-              <div className="flex flex-wrap justify-center gap-3 w-full">
-                {OUTFIT_CATALOG.map((item) => {
-                  const unlocked = unlockedOutfits.has(item.key);
-                  const selected = appState.outfit === item.key;
-                  const unlockWorld = GROWTH_WORLDS.find((w) => w.o === item.key);
-                  return (
-                    <button
-                      key={item.key}
-                      type="button"
-                      disabled={!unlocked}
-                      onClick={() => {
-                        setAppState((prev) => ({ ...prev, outfit: item.key }));
-                        playSfx('outfit');
-                      }}
-                      className={`w-[128px] min-h-[104px] p-3 flex flex-col items-center justify-center gap-1 transition-all ${
-                        selected
-                          ? 'choice-card-amber text-[#f5f3ff]'
-                          : unlocked
-                            ? 'choice-card text-[#f5f3ff] cursor-pointer'
-                            : 'rounded-[24px] bg-[#141c44]/40 text-[#b9c0e6]/55 grayscale cursor-not-allowed'
-                      }`}
-                    >
-                      <span className="text-[30px] leading-none" aria-hidden="true">
-                        {item.emoji}
-                      </span>
-                      <span className="text-[13px] font-medium leading-tight text-center">{item.label}</span>
-                      {!unlocked && unlockWorld && (
-                        <span className="text-[11px] flex items-center gap-1 text-[#b9c0e6]/80">
-                          <Lock className="w-3 h-3" />
-                          <span>{unlockWorld.n}</span>
-                        </span>
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          </div>
+          <JourneyScreen
+            mascotName={mascotName}
+            langCode={lang.code}
+            stage={effectiveStage}
+            missionsCompleted={effectiveMissionsDone}
+            outfit={appState.outfit}
+            unlockedOutfits={unlockedOutfits}
+            isTeensTrack={isTeensTrack}
+            initialOpenWorldIndex={openWorldIdx}
+            onClearInitialOpen={() => setOpenWorldIdx(null)}
+            onChangeTrack={handleChangeTrack}
+            onEquipOutfit={(nextOutfit) => {
+              setAppState((prev) => ({ ...prev, outfit: nextOutfit }));
+              playSfx('outfit');
+            }}
+            onGoToMissions={() => setScreen('missions')}
+            onSpeakFacts={(text) => speakAndReact(text, 'wow', 4200)}
+          />
         )}
 
         {/* Night Sky Finder + AR Observatory */}
