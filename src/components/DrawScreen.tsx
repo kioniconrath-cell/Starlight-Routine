@@ -4,7 +4,7 @@ import { CrewAccentKey, LangPack, MascotId, MeteorColorKey, MeteorTypeKey, NovaC
 import { personalizeText, tr } from '../data/i18n';
 import { getCrewAccent, getMeteorPalette, getNovaPalette } from '../data/mascotStyles';
 import { getMascotTitle } from '../utils/storage';
-import { makeRockFromStroke, randomBlob } from '../utils/dwightMath';
+import { makeSafeRockFromStroke, randomBlob } from '../utils/dwightMath';
 import { DwightCanvas } from './DwightCanvas';
 import { MascotStylePicker } from './MascotStylePicker';
 
@@ -52,6 +52,7 @@ export function DrawScreen({
   const drawingRef = useRef(false);
   const hoverActiveRef = useRef(false);
   const [previewPts, setPreviewPts] = useState<Point2D[] | null>(null);
+  const [softenedNotice, setSoftenedNotice] = useState(false);
   const [hasHoverStroke, setHasHoverStroke] = useState(false);
   const [talkingUntil, setTalkingUntil] = useState(0);
 
@@ -70,6 +71,7 @@ export function DrawScreen({
     hoverActiveRef.current = false;
     setHasHoverStroke(false);
     setPreviewPts(null);
+    setSoftenedNotice(false);
     const cv = padRef.current;
     if (cv) {
       const c = cv.getContext('2d');
@@ -77,8 +79,9 @@ export function DrawScreen({
     }
   };
 
-  const showPreview = (pts: Point2D[]) => {
+  const showPreview = (pts: Point2D[], softened = false) => {
     setPreviewPts(pts);
+    setSoftenedNotice(softened);
     setHasHoverStroke(false);
     setTalkingUntil(Date.now() + 2600);
     onPreviewCreated(p(tr(lang, 'hi')));
@@ -88,8 +91,8 @@ export function DrawScreen({
     drawingRef.current = false;
     hoverActiveRef.current = false;
     if (strokeRef.current.length < 4) return;
-    const pts = makeRockFromStroke(strokeRef.current);
-    showPreview(pts);
+    const { points, softened } = makeSafeRockFromStroke(strokeRef.current);
+    showPreview(points, softened);
   };
 
   const getPadCoords = (e: React.PointerEvent<HTMLCanvasElement>): Point2D | null => {
@@ -172,7 +175,7 @@ export function DrawScreen({
   };
 
   const handleRandom = () => {
-    showPreview(randomBlob());
+    showPreview(randomBlob(), false);
   };
 
   return (
@@ -247,24 +250,31 @@ export function DrawScreen({
           )}
         </div>
       ) : (
-        <DwightCanvas
-          points={previewPts}
-          outfit="none"
-          mascotId={mascotId}
-          novaColor={novaColor}
-          meteorType={meteorType}
-          meteorColor={meteorColor}
-          crewAccent={crewAccent}
-          mood="happy"
-          talkingUntil={talkingUntil}
-          animate={animate}
-          ariaLabel={mascotTitle}
-          className="w-[270px] h-[270px] sm:w-[300px] sm:h-[300px] pop-in cursor-pointer"
-          onClick={() => {
-            setTalkingUntil(Date.now() + 2400);
-            onSpeak(p(tr(lang, 'hi')));
-          }}
-        />
+        <div className="flex flex-col items-center gap-2">
+          <DwightCanvas
+            points={previewPts}
+            outfit="none"
+            mascotId={mascotId}
+            novaColor={novaColor}
+            meteorType={meteorType}
+            meteorColor={meteorColor}
+            crewAccent={crewAccent}
+            mood="happy"
+            talkingUntil={talkingUntil}
+            animate={animate}
+            ariaLabel={mascotTitle}
+            className="w-[270px] h-[270px] sm:w-[300px] sm:h-[300px] pop-in cursor-pointer"
+            onClick={() => {
+              setTalkingUntil(Date.now() + 2400);
+              onSpeak(p(tr(lang, 'hi')));
+            }}
+          />
+          {softenedNotice && (
+            <p className="text-[14px] text-[#ffe09a] max-w-sm leading-snug">
+              Cosmic puff! We smoothed your buddy extra round for space.
+            </p>
+          )}
+        </div>
       )}
 
       <div className="flex flex-wrap justify-center gap-3 w-full pt-1">
