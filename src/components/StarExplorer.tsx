@@ -387,11 +387,19 @@ export function StarExplorer({
         setIsFullscreen(false);
       }
     };
+    const onOrientationChange = () => {
+      // Gently reset smoothing buffer so landscape/portrait rotation aligns cleanly with zero drift
+      skyRef.current.sensSmoothVec = null;
+    };
     document.addEventListener('fullscreenchange', onFsChange);
     window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('orientationchange', onOrientationChange);
+    window.screen?.orientation?.addEventListener?.('change', onOrientationChange);
     return () => {
       document.removeEventListener('fullscreenchange', onFsChange);
       window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('orientationchange', onOrientationChange);
+      window.screen?.orientation?.removeEventListener?.('change', onOrientationChange);
     };
   }, []);
 
@@ -492,11 +500,19 @@ export function StarExplorer({
       let north = -(sZ * sY - cZ * sX * cY);
       const up = -(cX * cY);
 
-      // On iOS Safari, override horizontal heading with calibrated webkitCompassHeading
+      // On iOS Safari, override horizontal heading with calibrated webkitCompassHeading adjusted for sideways rotation
       if (typeof overrideHeadingDeg === 'number' && Number.isFinite(overrideHeadingDeg)) {
         const horizLen = Math.hypot(east, north);
         if (horizLen > 0.08) {
-          const hRad = overrideHeadingDeg * DEG2RAD;
+          const legacyOrient = (window as unknown as { orientation?: number }).orientation;
+          const screenAngle =
+            typeof window.screen?.orientation?.angle === 'number'
+              ? window.screen.orientation.angle
+              : typeof legacyOrient === 'number'
+                ? legacyOrient
+                : 0;
+          const adjustedHeading = ((overrideHeadingDeg + screenAngle) % 360 + 360) % 360;
+          const hRad = adjustedHeading * DEG2RAD;
           east = Math.sin(hRad) * horizLen;
           north = Math.cos(hRad) * horizLen;
         }
@@ -1918,7 +1934,7 @@ export function StarExplorer({
             className={
               isFullscreen
                 ? 'fixed inset-0 z-[100] w-screen h-[100dvh] rounded-none border-0 overflow-hidden bg-[#040717] touch-none select-none'
-                : 'relative w-full h-[380px] sm:h-[430px] lg:h-[480px] rounded-[28px] overflow-hidden border border-white/15 bg-[#040717] touch-none select-none shadow-[0_24px_60px_-20px_rgba(2,5,20,0.85)]'
+                : 'relative w-full h-[380px] sm:h-[430px] lg:h-[480px] landscape:max-h-[72dvh] rounded-[28px] overflow-hidden border border-white/15 bg-[#040717] touch-none select-none shadow-[0_24px_60px_-20px_rgba(2,5,20,0.85)]'
             }
           >
             <video
@@ -1940,9 +1956,9 @@ export function StarExplorer({
               className={`absolute inset-0 w-full h-full block ${hoverPan ? 'cursor-crosshair' : 'cursor-grab active:cursor-grabbing'}`}
             />
 
-            {/* Top Overlay Controls */}
+            {/* Top Overlay Controls (safe-area aware for portrait & sideways landscape phones) */}
             {isFullscreen ? (
-              <div className="absolute top-3 left-3 right-3 flex flex-wrap items-center justify-between gap-2 pointer-events-none z-10">
+              <div className="absolute top-[max(0.75rem,env(safe-area-inset-top))] left-[max(0.75rem,env(safe-area-inset-left))] right-[max(0.75rem,env(safe-area-inset-right))] flex flex-wrap items-center justify-between gap-2 pointer-events-none z-10">
                 <button
                   type="button"
                   onClick={toggleFullscreen}
@@ -2002,24 +2018,24 @@ export function StarExplorer({
               </button>
             )}
 
-            <div className="absolute left-3 bottom-3 bg-[#070b1c]/72 text-[#f4f1ff] px-3 py-1 rounded-full text-[12px] tabular-nums pointer-events-none border border-white/12 backdrop-blur-md">
+            <div className="absolute left-[max(0.75rem,env(safe-area-inset-left))] bottom-[max(0.75rem,env(safe-area-inset-bottom))] bg-[#070b1c]/72 text-[#f4f1ff] px-3 py-1 rounded-full text-[12px] tabular-nums pointer-events-none border border-white/12 backdrop-blur-md">
               {hudText}
             </div>
             {lockedTarget && (
               <div
                 className={`absolute left-1/2 -translate-x-1/2 bg-[#070b1c]/78 text-[#ffd07d] px-3.5 py-1 rounded-full text-[12px] font-semibold pointer-events-none border border-[#ffc060]/65 backdrop-blur-md whitespace-nowrap ${
-                  isFullscreen ? 'top-16' : 'top-12'
+                  isFullscreen ? 'top-[max(4rem,calc(env(safe-area-inset-top)+3.25rem))]' : 'top-12'
                 }`}
               >
                 ◎ Target Locked: {lockedTarget}
               </div>
             )}
             {guideText && (
-              <div className="absolute left-1/2 bottom-12 sm:bottom-3 -translate-x-1/2 bg-[#070b1c]/80 text-[#ffd07d] px-4 py-1.5 rounded-full text-[13px] font-semibold pointer-events-none border border-[#ffc060]/70 backdrop-blur-md whitespace-nowrap">
+              <div className="absolute left-1/2 bottom-[max(3rem,calc(env(safe-area-inset-bottom)+2.5rem))] sm:bottom-[max(0.75rem,env(safe-area-inset-bottom))] -translate-x-1/2 bg-[#070b1c]/80 text-[#ffd07d] px-4 py-1.5 rounded-full text-[13px] font-semibold pointer-events-none border border-[#ffc060]/70 backdrop-blur-md whitespace-nowrap">
                 {guideText}
               </div>
             )}
-            <div className="absolute right-3 bottom-3 flex flex-col gap-2">
+            <div className="absolute right-[max(0.75rem,env(safe-area-inset-right))] bottom-[max(0.75rem,env(safe-area-inset-bottom))] flex flex-col gap-2">
               <button
                 type="button"
                 onClick={() => {
