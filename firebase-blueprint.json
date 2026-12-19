@@ -1,0 +1,90 @@
+{
+  "entities": {
+    "FamilySettings": {
+      "title": "Family Settings & Progress",
+      "description": "Owner-only synced settings, mascot preferences, accessibility modes, mission progress, and salted PBKDF2 parental lock hash for a signed-in parent account.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the owning parent."
+        },
+        "lang": {
+          "type": "string",
+          "maxLength": 12,
+          "description": "Selected app language code."
+        },
+        "mascotGender": {
+          "type": "string",
+          "enum": ["boy", "girl"],
+          "description": "Mascot gender preset."
+        },
+        "mascotName": {
+          "type": "string",
+          "maxLength": 24,
+          "description": "Mascot display name (e.g., Dwight or Nova)."
+        },
+        "stage": {
+          "type": "number",
+          "description": "Unlocked planetary journey stage index."
+        },
+        "outfit": {
+          "type": "string",
+          "maxLength": 24,
+          "description": "Equipped mascot outfit key."
+        },
+        "lockEnabled": {
+          "type": "boolean",
+          "description": "Whether the parental lock gate is enabled."
+        },
+        "lockHash": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "Hex-encoded PBKDF2-SHA256 hash of the parental passcode."
+        },
+        "lockSalt": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "Hex-encoded random 16-byte salt for the parental passcode."
+        },
+        "lockSameAsAccount": {
+          "type": "boolean",
+          "description": "Whether the parent opted to keep the parental lock aligned with their account password."
+        },
+        "accessibilityJson": {
+          "type": "string",
+          "maxLength": 1500,
+          "description": "Compact accessibility preferences map serialized safely."
+        },
+        "statsJson": {
+          "type": "string",
+          "maxLength": 2500,
+          "description": "Compact mission progress, earned stars, and constellation badge summary."
+        },
+        "customSteps": {
+          "type": "array",
+          "description": "Bounded list of custom routine mission steps (max 20)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when record was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the last settings update."
+        }
+      },
+      "required": ["ownerId", "mascotGender", "stage", "lockEnabled", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/FamilySettings" },
+      "description": "Private owner-only family profile, accessibility modes, mission progress, and salted PBKDF2 parental lock hash."
+    }
+  }
+}

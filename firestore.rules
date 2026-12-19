@@ -1,0 +1,139 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Shared hardened primitives
+    function isValidId(id) {
+      return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidOptionalString(data, field, maxLen) {
+      return !(field in data) || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function isValidOptionalBool(data, field) {
+      return !(field in data) || (data[field] is bool);
+    }
+
+    function isValidFamilySettings(data) {
+      return data.keys().hasAll(['ownerId', 'mascotGender', 'stage', 'lockEnabled', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'ownerId',
+          'lang',
+          'mascotGender',
+          'mascotName',
+          'stage',
+          'outfit',
+          'lockEnabled',
+          'lockHash',
+          'lockSalt',
+          'lockSameAsAccount',
+          'accessibilityJson',
+          'statsJson',
+          'customSteps',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.ownerId is string && isValidId(data.ownerId) && data.ownerId == request.auth.uid
+        && data.mascotGender in ['boy', 'girl']
+        && data.stage is int && data.stage >= 0 && data.stage <= 20
+        && data.lockEnabled is bool
+        && isValidOptionalString(data, 'lang', 12)
+        && isValidOptionalString(data, 'mascotName', 24)
+        && isValidOptionalString(data, 'outfit', 24)
+        && isValidOptionalString(data, 'lockHash', 128)
+        && isValidOptionalString(data, 'lockSalt', 64)
+        && isValidOptionalBool(data, 'lockSameAsAccount')
+        && isValidOptionalString(data, 'accessibilityJson', 1500)
+        && isValidOptionalString(data, 'statsJson', 2500)
+        && (!('customSteps' in data) || (
+          data.customSteps is list
+          && data.customSteps.size() <= 20
+          && (data.customSteps.size() == 0 || (data.customSteps[0] is string && data.customSteps[0].size() <= 140))
+        ))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Connection probe path (read-only denial still confirms reachability without exposing data)
+    match /users/{userId} {
+      // Strictly isolated to the owning parent account (PII & passcode hash isolation)
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+
+      allow create: if isValidId(userId)
+        && isOwner(userId)
+        && isValidFamilySettings(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidId(userId)
+        && isOwner(userId)
+        && isValidFamilySettings(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action: Sync family preferences, progress & mascot
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'lang',
+            'mascotGender',
+            'mascotName',
+            'stage',
+            'outfit',
+            'accessibilityJson',
+            'statsJson',
+            'customSteps',
+            'updatedAt'
+          ]) ||
+          // Action: Update parental lock passcode hash/salt or toggle
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'lockEnabled',
+            'lockHash',
+            'lockSalt',
+            'lockSameAsAccount',
+            'updatedAt'
+          ]) ||
+          // Action: Full settings sync save
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'lang',
+            'mascotGender',
+            'mascotName',
+            'stage',
+            'outfit',
+            'lockEnabled',
+            'lockHash',
+            'lockSalt',
+            'lockSameAsAccount',
+            'accessibilityJson',
+            'statsJson',
+            'customSteps',
+            'updatedAt'
+          ])
+        );
+
+      allow delete: if isValidId(userId) && isOwner(userId);
+    }
+  }
+}

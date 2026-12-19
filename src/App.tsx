@@ -1,0 +1,1098 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Compass,
+  Home,
+  ListChecks,
+  Lock,
+  Pencil,
+  Rocket,
+  Settings,
+  Sparkles,
+  Volume2,
+  VolumeX,
+} from 'lucide-react';
+import { onAuthStateChanged, type User } from 'firebase/auth';
+import {
+  AccessibilitySettings,
+  AgeGroup,
+  AgeTrack,
+  AudioSettings,
+  ConstellationId,
+  CrewAccentKey,
+  DwightMood,
+  MascotId,
+  MeteorColorKey,
+  MeteorTypeKey,
+  MissionPack,
+  NovaColorKey,
+  OutfitKey,
+  ParentalLockSettings,
+  Point2D,
+  ScreenId,
+  SensorySettings,
+} from './types';
+import {
+  CONT,
+  I18N,
+  NAV_STARS,
+  fmt,
+  getLangPack,
+  lc,
+  personalizeText,
+  stepPic,
+  tr,
+} from './data/i18n';
+import { AGE_TRACKS, GROWTH_WORLDS, OUTFIT_CATALOG, getTrackForAge, stageForMissionCount } from './data/missions';
+import { clearSavedState, defaultState, getMascotName, getMascotTitle, loadState, saveState } from './utils/storage';
+import { randomBlob } from './utils/dwightMath';
+import { SfxKind, spaceAudio } from './utils/audio';
+import { auth, loadCloudSettings, saveCloudSettings, testConnection } from './lib/firebase';
+import { AccessibilityFilters } from './components/AccessibilityFilters';
+import { SkyBackground } from './components/SkyBackground';
+import { DwightCanvas } from './components/DwightCanvas';
+import { PlanetCanvas } from './components/PlanetCanvas';
+import { DrawScreen } from './components/DrawScreen';
+import { MissionLibrary } from './components/MissionLibrary';
+import { StarExplorer } from './components/StarExplorer';
+import { ParentSettings } from './components/ParentSettings';
+import { PWAInstallButton } from './components/PWAInstallButton';
+import { OfflineIndicator } from './components/OfflineIndicator';
+
+const SFX_CYCLE: SfxKind[] = ['pop', 'chime', 'twinkle', 'bubble', 'celesta', 'comet', 'outfit', 'win'];
+const SFX_LABELS: Record<SfxKind, string> = {
+  pop: '♪ Soft pop',
+  chime: '♪ Gentle chime',
+  twinkle: '✦ Star twinkle',
+  outfit: '♪ Outfit sparkle',
+  win: '♪ Mission celebration chime',
+  bubble: '♪ Cozy bubble note',
+  comet: '♪ Comet whoosh',
+  celesta: '✦ Discovery celesta',
+};
+
+export default function App() {
+  const [appState, setAppState] = useState(() => loadState());
+  const defaultShapeRef = useRef<Point2D[]>(randomBlob());
+  const sfxPreviewIdxRef = useRef(0);
+  const factIdxRef = useRef(0);
+
+  const [user, setUser] = useState<User | null>(null);
+  const [parentUnlocked, setParentUnlocked] = useState(false);
+  const [liveCaption, setLiveCaption] = useState('');
+  const [visualAlertOn, setVisualAlertOn] = useState(false);
+
+  const [screen, setScreen] = useState<ScreenId>(() => {
+    const initial = loadState();
+    if (!initial.lang) return 'lang';
+    if (!initial.pts) return 'draw';
+    return 'home';
+  });
+
+  const [selectedLangDraft, setSelectedLangDraft] = useState<string>(() => appState.lang || 'en');
+  const [activeMission, setActiveMission] = useState<MissionPack | null>(null);
+  const [missionIdx, setMissionIdx] = useState(0);
+  const [mood, setMood] = useState<DwightMood>('happy');
+  const [talkingUntil, setTalkingUntil] = useState(0);
+  const [homeBubble, setHomeBubble] = useState('');
+  const [missionBubble, setMissionBubble] = useState('');
+  const [winBubble, setWinBubble] = useState('');
+  const [winText, setWinText] = useState('');
+
+  const lang = useMemo(() => getLangPack(appState.lang || selectedLangDraft), [appState.lang, selectedLangDraft]);
+  const dwightPoints = appState.pts || defaultShapeRef.current;
+  const mascotId = appState.mascotId;
+  const mascotName = getMascotName(mascotId);
+  const mascotTitle = getMascotTitle(mascotId);
+
+  const p = useCallback((s: string) => personalizeText(s, mascotId), [mascotId]);
+
+  const steps = useMemo(() => {
+    if (activeMission) return activeMission.steps;
+    if (appState.isCustomSteps && appState.customSteps?.length) {
+      return appState.customSteps;
+    }
+    return lang.steps;
+  }, [activeMission, appState.isCustomSteps, appState.customSteps, lang.steps]);
+
+  const unlockedOutfits = useMemo(() => {
+    const set = new Set<OutfitKey>(['none']);
+    for (let i = 0; i <= appState.stage; i++) {
+      const o = GROWTH_WORLDS[i]?.o;
+      if (o) set.add(o);
+    }
+    return set;
+  }, [appState.stage]);
+
+  // Boot Firestore connection check & Auth subscription
+  useEffect(() => {
+    testConnection().catch(() => {});
+    const unsub = onAuthStateChanged(auth, async (nextUser) => {
+      setUser(nextUser);
+      if (nextUser) {
+        try {
+          const cloud = await loadCloudSettings(nextUser.uid);
+          if (cloud) {
+            setAppState((prev) => ({
+              ...prev,
+              lang: cloud.lang && I18N[cloud.lang] ? cloud.lang : prev.lang,
+              mascotGender: cloud.mascotGender === 'girl' ? 'girl' : 'boy',
+              mascotId:
+                prev.mascotId === 'vega' || prev.mascotId === 'lyra' || prev.mascotId === 'atlas'
+                  ? prev.mascotId
+                  : cloud.mascotGender === 'girl'
+                    ? 'nova'
+                    : 'dwight',
+              stage: Math.max(prev.stage, Math.min(GROWTH_WORLDS.length - 1, cloud.stage || 0)),
+              outfit:
+                cloud.outfit && OUTFIT_CATALOG.some((o) => o.key === cloud.outfit)
+                  ? (cloud.outfit as OutfitKey)
+                  : prev.outfit,
+              parentLock: {
+                enabled: Boolean(cloud.lockEnabled),
+                hashHex: cloud.lockHash || prev.parentLock.hashHex,
+                saltHex: cloud.lockSalt || prev.parentLock.saltHex,
+                sameAsAccount: Boolean(cloud.lockSameAsAccount),
+              },
+              customSteps:
+                Array.isArray(cloud.customSteps) && cloud.customSteps.length
+                  ? cloud.customSteps
+                  : prev.customSteps,
+              isCustomSteps:
+                Array.isArray(cloud.customSteps) && cloud.customSteps.length
+                  ? true
+                  : prev.isCustomSteps,
+            }));
+          }
+        } catch {
+          // Graceful local fallback if offline
+        }
+      }
+    });
+    return () => unsub();
+  }, []);
+
+  // Persist local state
+  useEffect(() => {
+    saveState(appState);
+  }, [appState]);
+
+  // Apply RTL direction & HTML lang
+  useEffect(() => {
+    document.documentElement.lang = lang.code;
+    document.documentElement.dir = lang.rtl ? 'rtl' : 'ltr';
+  }, [lang]);
+
+  // Apply Sensory + Accessibility classes to <html> & <body>
+  useEffect(() => {
+    const s = appState.sensory;
+    const a = appState.accessibility;
+    const root = document.documentElement;
+    document.body.classList.toggle('no-sky-anim', !s.sky || a.seizureSafe);
+    document.body.classList.toggle('no-sky-bg', !s.starsBg);
+    document.body.classList.toggle('no-flash', !s.flash || a.seizureSafe);
+
+    root.classList.toggle('seizure-safe', a.seizureSafe);
+    root.classList.toggle('high-contrast', a.highContrast);
+    root.classList.toggle('dyslexia-font', a.dyslexiaFont);
+    root.classList.toggle('bold-outlines', a.boldOutlines);
+    root.classList.remove('cb-protanopia', 'cb-deuteranopia', 'cb-tritanopia', 'cb-achromatopsia');
+    if (a.colorBlindMode !== 'none') root.classList.add(`cb-${a.colorBlindMode}`);
+
+    root.classList.remove('text-scale-large', 'text-scale-xlarge');
+    if (a.textScale === 'large') root.classList.add('text-scale-large');
+    if (a.textScale === 'xlarge') root.classList.add('text-scale-xlarge');
+  }, [appState.sensory, appState.accessibility]);
+
+  // Bind live caption listener & clear-speech mode to audio engine
+  useEffect(() => {
+    spaceAudio.setClearSpeech(appState.accessibility.monoClearSpeech);
+    spaceAudio.setCaptionListener((txt) => {
+      if (appState.accessibility.captions || appState.accessibility.visualOnly) {
+        setLiveCaption(txt);
+      }
+    });
+    return () => spaceAudio.setCaptionListener(null);
+  }, [appState.accessibility.captions, appState.accessibility.visualOnly, appState.accessibility.monoClearSpeech]);
+
+  // Sync Web Audio engine
+  useEffect(() => {
+    spaceAudio.sync(appState.audio);
+  }, [appState.audio]);
+
+  const triggerVisualAlert = useCallback(() => {
+    if (!appState.accessibility.visualAlerts) return;
+    setVisualAlertOn(true);
+    window.setTimeout(() => setVisualAlertOn(false), 900);
+  }, [appState.accessibility.visualAlerts]);
+
+  const speakAndReact = useCallback(
+    (text: string, nextMood: DwightMood = 'happy', durationMs = 2800) => {
+      const finalTxt = personalizeText(text, mascotId);
+      setMood(nextMood);
+      setTalkingUntil(Date.now() + durationMs);
+      if (appState.accessibility.captions || appState.accessibility.visualOnly) {
+        setLiveCaption(finalTxt);
+      }
+      spaceAudio.speak(finalTxt, lang.code, appState.audio);
+    },
+    [lang.code, appState.audio, appState.accessibility.captions, appState.accessibility.visualOnly, mascotId]
+  );
+
+  const playSfx = useCallback(
+    (k: SfxKind) => {
+      if (appState.accessibility.captions || appState.accessibility.visualOnly) {
+        setLiveCaption(SFX_LABELS[k] || '♪ Sound cue');
+      }
+      if (appState.accessibility.haptics && typeof navigator !== 'undefined' && navigator.vibrate) {
+        navigator.vibrate(k === 'win' ? [40, 30, 40] : 25);
+      }
+      triggerVisualAlert();
+      spaceAudio.playSfx(k, appState.audio);
+    },
+    [appState.audio, appState.accessibility.captions, appState.accessibility.visualOnly, appState.accessibility.haptics, triggerVisualAlert]
+  );
+
+  useEffect(() => {
+    if (screen === 'home') {
+      const rawGreet = lang.greet[Math.min(lang.greet.length - 1, appState.stage)] || lang.greet[0];
+      setHomeBubble(personalizeText(rawGreet, mascotId));
+      factIdxRef.current = 0;
+    }
+  }, [screen, lang, appState.stage, mascotId]);
+
+  const handleSyncCloud = async () => {
+    if (!user) return;
+    await saveCloudSettings(user.uid, {
+      lang: appState.lang || 'en',
+      mascotGender: appState.mascotGender,
+      mascotName,
+      stage: appState.stage,
+      outfit: appState.outfit,
+      lockEnabled: appState.parentLock.enabled,
+      lockHash: appState.parentLock.hashHex || undefined,
+      lockSalt: appState.parentLock.saltHex || undefined,
+      lockSameAsAccount: appState.parentLock.sameAsAccount,
+      accessibilityJson: JSON.stringify(appState.accessibility),
+      statsJson: JSON.stringify(appState.stats),
+      customSteps: appState.customSteps || [],
+    });
+  };
+
+  const handleChangeMascot = (id: MascotId) => {
+    spaceAudio.cancelSpeech();
+    const isFemale = id === 'nova' || id === 'lyra';
+    setAppState((prev) => {
+      let nextStudioVoice = prev.audio.studioVoice;
+      if (isFemale && prev.audio.studioVoice === 'Puck') nextStudioVoice = 'Kore';
+      if (!isFemale && prev.audio.studioVoice === 'Kore') nextStudioVoice = 'Puck';
+      return {
+        ...prev,
+        mascotId: id,
+        mascotGender: isFemale ? 'girl' : 'boy',
+        audio: { ...prev.audio, studioVoice: nextStudioVoice },
+      };
+    });
+    playSfx('bubble');
+  };
+
+  const handleChangeTrack = (track: AgeTrack) => {
+    const defAge = AGE_TRACKS.find((t) => t.id === track)?.defaultAge || (track === '9-16' ? 'tweens' : 'early');
+    setAppState((prev) => ({
+      ...prev,
+      ageTrack: track,
+      selectedAgeGroup: getTrackForAge(prev.selectedAgeGroup) === track ? prev.selectedAgeGroup : defAge,
+    }));
+    playSfx('pop');
+  };
+
+  const handleChangeNovaColor = (novaColor: NovaColorKey) => {
+    setAppState((prev) => ({ ...prev, novaColor }));
+    playSfx('twinkle');
+  };
+
+  const handleChangeMeteorType = (meteorType: MeteorTypeKey) => {
+    setAppState((prev) => ({ ...prev, meteorType }));
+    playSfx('pop');
+  };
+
+  const handleChangeMeteorColor = (meteorColor: MeteorColorKey) => {
+    setAppState((prev) => ({ ...prev, meteorColor }));
+    playSfx('bubble');
+  };
+
+  const handleChangeCrewAccent = (crewAccent: CrewAccentKey) => {
+    setAppState((prev) => ({ ...prev, crewAccent }));
+    playSfx('twinkle');
+  };
+
+  const handleAddCustomMission = (mission: MissionPack) => {
+    setAppState((prev) => ({
+      ...prev,
+      customMissions: [mission, ...prev.customMissions],
+    }));
+    playSfx('chime');
+  };
+
+  const handleDeleteCustomMission = (id: string) => {
+    setAppState((prev) => ({
+      ...prev,
+      customMissions: prev.customMissions.filter((m) => m.id !== id),
+    }));
+    playSfx('pop');
+  };
+
+  const updateSensory = (patch: Partial<SensorySettings>) => {
+    setAppState((prev) => ({ ...prev, sensory: { ...prev.sensory, ...patch } }));
+  };
+
+  const updateAccessibility = (patch: Partial<AccessibilitySettings>) => {
+    setAppState((prev) => ({ ...prev, accessibility: { ...prev.accessibility, ...patch } }));
+  };
+
+  const updateLock = (parentLock: ParentalLockSettings) => {
+    setAppState((prev) => ({ ...prev, parentLock }));
+  };
+
+  const updateAudio = (patch: Partial<AudioSettings>) => {
+    setAppState((prev) => ({ ...prev, audio: { ...prev.audio, ...patch } }));
+  };
+
+  const handleSelectLanguage = (code: string) => {
+    spaceAudio.cancelSpeech();
+    setSelectedLangDraft(code);
+    if (appState.lang) {
+      setAppState((prev) => ({ ...prev, lang: code }));
+    }
+  };
+
+  const handleLanguageContinue = () => {
+    setAppState((prev) => ({ ...prev, lang: selectedLangDraft }));
+    setScreen(appState.pts ? 'home' : 'draw');
+  };
+
+  const handleKeepDwight = (pts: Point2D[]) => {
+    setAppState((prev) => ({ ...prev, pts }));
+    playSfx('pop');
+    const greet = p(lang.greet[0]);
+    setHomeBubble(greet);
+    setScreen('home');
+    window.setTimeout(() => speakAndReact(greet, 'happy', 3200), 120);
+  };
+
+  const startMissionPack = (mission: MissionPack | null) => {
+    setActiveMission(mission);
+    setMissionIdx(0);
+    const list = mission ? mission.steps : appState.isCustomSteps && appState.customSteps?.length ? appState.customSteps : lang.steps;
+    const firstText = p(fmt(tr(lang, 'first'), lc(lang, list[0] || '')));
+    setMissionBubble(firstText);
+    setScreen('mission');
+    speakAndReact(firstText, 'happy', 2800);
+  };
+
+  const handleMissionDone = () => {
+    const next = missionIdx + 1;
+    setAppState((prev) => ({
+      ...prev,
+      stats: { ...prev.stats, stepsCompleted: prev.stats.stepsCompleted + 1 },
+    }));
+
+    if (next < steps.length) {
+      setMissionIdx(next);
+      playSfx('chime');
+      const nextText = p(fmt(tr(lang, 'next'), lc(lang, steps[next])));
+      setMissionBubble(nextText);
+      speakAndReact(nextText, 'proud', 2600);
+    } else {
+      const earnedXp = activeMission?.xp || 10;
+      const newCompletedCount = appState.stats.missionsCompleted + 1;
+      const computedStage = Math.max(appState.stage, stageForMissionCount(newCompletedCount));
+      const arrivedNew = computedStage > appState.stage;
+      const rewardOutfit = arrivedNew && GROWTH_WORLDS[computedStage]?.o ? GROWTH_WORLDS[computedStage].o! : appState.outfit;
+      const newCompletedIds =
+        activeMission && !appState.stats.completedMissionIds.includes(activeMission.id)
+          ? [...appState.stats.completedMissionIds, activeMission.id]
+          : appState.stats.completedMissionIds;
+
+      setAppState((prev) => ({
+        ...prev,
+        stage: computedStage,
+        outfit: arrivedNew ? rewardOutfit : prev.outfit,
+        stats: {
+          ...prev.stats,
+          missionsCompleted: newCompletedCount,
+          starsEarned: prev.stats.starsEarned + earnedXp,
+          lastMissionDate: new Date().toISOString().slice(0, 10),
+          completedMissionIds: newCompletedIds,
+        },
+      }));
+
+      const worldName = GROWTH_WORLDS[computedStage]?.n || 'Earth';
+      const completeMsg = p(tr(lang, 'complete'));
+      const flightLine = arrivedNew
+        ? `${mascotTitle} flew to ${worldName}! (+${earnedXp} stars)`
+        : `Awesome! You earned +${earnedXp} stars exploring ${worldName}.`;
+      setWinBubble(completeMsg);
+      setWinText(flightLine);
+      setScreen('win');
+      playSfx('win');
+      speakAndReact(completeMsg, 'proud', 3400);
+    }
+  };
+
+  const handleTapDwightHome = () => {
+    const worldFact = GROWTH_WORLDS[appState.stage]?.fact || '';
+    const langFacts = lang.facts[Math.min(lang.facts.length - 1, appState.stage)] || lang.facts[0];
+    const pool = [...langFacts, ...(worldFact ? [worldFact] : [])];
+    const fact = p(pool[factIdxRef.current % pool.length]);
+    factIdxRef.current++;
+    setHomeBubble(fact);
+    playSfx('twinkle');
+    setAppState((prev) => ({ ...prev, stats: { ...prev.stats, factsHeard: prev.stats.factsHeard + 1 } }));
+    speakAndReact(fact, 'wow', 3400);
+  };
+
+  const handleDiscoverConstellation = useCallback((id: ConstellationId, isFirstTime: boolean) => {
+    if (!isFirstTime) return;
+    setAppState((prev) => {
+      if (prev.stats.exploredConstellations.includes(id)) return prev;
+      return {
+        ...prev,
+        stats: {
+          ...prev.stats,
+          starsEarned: prev.stats.starsEarned + 5,
+          exploredConstellations: [...prev.stats.exploredConstellations, id],
+        },
+      };
+    });
+  }, []);
+
+  const handleBonusStars = useCallback((amount: number) => {
+    setAppState((prev) => ({
+      ...prev,
+      stats: { ...prev.stats, starsEarned: prev.stats.starsEarned + amount },
+    }));
+  }, []);
+
+  const handleStarFactHeard = useCallback(
+    (text: string) => {
+      setAppState((prev) => ({ ...prev, stats: { ...prev.stats, factsHeard: prev.stats.factsHeard + 1 } }));
+      speakAndReact(text, 'wow', 3600);
+    },
+    [speakAndReact]
+  );
+
+  const handleSaveSteps = (lines: string[]) => {
+    setAppState((prev) => ({ ...prev, isCustomSteps: true, customSteps: lines }));
+    playSfx('chime');
+  };
+
+  const handleEraseAll = () => {
+    clearSavedState();
+    setAppState(defaultState());
+    setSelectedLangDraft('en');
+    setScreen('lang');
+    setActiveMission(null);
+    setMissionIdx(0);
+    setParentUnlocked(false);
+  };
+
+  const navItems: { id: ScreenId; label: string; Icon: typeof Home }[] = [
+    { id: 'home', label: lang.nav[0] || 'Home', Icon: Home },
+    { id: 'missions', label: 'Missions', Icon: ListChecks },
+    { id: 'journey', label: lang.nav[2] || 'Planets', Icon: Sparkles },
+    { id: 'stars', label: NAV_STARS[lang.code] || 'Stars', Icon: Compass },
+    { id: 'draw', label: lang.nav[3] || 'Draw', Icon: Pencil },
+    { id: 'parent', label: lang.nav[4] || 'Parent', Icon: Settings },
+  ];
+
+  const handleNavClick = (id: ScreenId) => {
+    if (id === 'parent' && appState.parentLock.enabled && !parentUnlocked) {
+      setScreen('parent');
+      return;
+    }
+    setScreen(id);
+  };
+
+  const currentWorld = GROWTH_WORLDS[appState.stage] || GROWTH_WORLDS[0];
+  const isTeensTrack = appState.ageTrack === '9-16';
+  const currentStep = steps[missionIdx] || steps[0] || '';
+  const fuelPct = steps.length ? Math.round((missionIdx / steps.length) * 100) : 0;
+  const isReady = screen !== 'lang';
+  const showCaptions = appState.accessibility.captions || appState.accessibility.visualOnly;
+
+  return (
+    <div className={`relative min-h-screen flex flex-col ${visualAlertOn ? 'visual-alert-ring' : ''}`}>
+      <AccessibilityFilters />
+      <SkyBackground
+        enabled={appState.sensory.starsBg}
+        animated={appState.sensory.sky && !appState.accessibility.seizureSafe}
+      />
+
+      {/* Top Bar */}
+      {isReady && (
+        <header className="relative z-20 w-full max-w-6xl mx-auto flex items-center justify-between gap-3 px-4 pt-3 pb-2">
+          <button
+            type="button"
+            onClick={() => setScreen('home')}
+            className="text-[20px] font-semibold tracking-tight text-[#f4f1ff] whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            Starlight Routine
+          </button>
+
+          <nav className="hidden md:flex items-center gap-1" aria-label="Main navigation">
+            {navItems.map(({ id, label }) => {
+              const active = screen === id || (screen === 'mission' && id === 'missions') || (screen === 'win' && id === 'missions');
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => handleNavClick(id)}
+                  className={`relative px-4 py-2 min-h-[42px] rounded-full text-[15px] font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                    active
+                      ? 'text-[#ffd07d] bg-white/10 shadow-[inset_0_1px_0_rgba(255,255,255,0.18)]'
+                      : 'text-[#c3caeb] hover:text-[#f5f3ff] hover:bg-white/6'
+                  }`}
+                >
+                  {label}
+                </button>
+              );
+            })}
+          </nav>
+
+          <div className="flex items-center gap-2 shrink-0">
+            <PWAInstallButton compact />
+
+            <select
+              aria-label="Language"
+              value={lang.code}
+              onChange={(e) => handleSelectLanguage(e.target.value)}
+              className="select-glass min-h-[42px] max-w-[138px] px-3.5 py-1.5 text-[14px] font-medium cursor-pointer"
+            >
+              {Object.values(I18N).map((pack) => (
+                <option key={pack.code} value={pack.code}>
+                  {pack.n}
+                </option>
+              ))}
+            </select>
+
+            <button
+              type="button"
+              onClick={() => updateAudio({ muted: !appState.audio.muted })}
+              aria-label={appState.audio.muted ? 'Turn sound on' : 'Turn sound off'}
+              className={`min-h-[42px] min-w-[42px] flex items-center justify-center cursor-pointer ${
+                appState.audio.muted ? 'btn-glass text-[#c3caeb]' : 'btn-glass-active'
+              }`}
+            >
+              {appState.audio.muted ? <VolumeX className="w-5 h-5" /> : <Volume2 className="w-5 h-5" />}
+            </button>
+          </div>
+        </header>
+      )}
+
+      {/* Main Content */}
+      <main className="relative z-10 flex-1 w-full px-4 sm:px-6 pt-4 pb-28 md:pb-14 flex flex-col items-center">
+        {/* Language Picker */}
+        {screen === 'lang' && (
+          <div className="w-full max-w-md mx-auto my-auto py-10 flex flex-col items-center gap-5 text-center">
+            <div className="w-24 h-24 rounded-full bg-[#1a224e]/75 border border-[#b9c0e6]/30 flex items-center justify-center backdrop-blur-md">
+              <PlanetCanvas planet="earth" width={160} height={160} cx={80} cy={80} radius={62} className="w-20 h-20" />
+            </div>
+            <h1 className="text-4xl font-semibold text-[#f4f1ff]">Starlight Routine</h1>
+            <p className="text-[17px] text-[#b9c0e6]">20 Languages · Free Voice Narration · Kid-Safe</p>
+            <select
+              aria-label="Language"
+              value={selectedLangDraft}
+              onChange={(e) => setSelectedLangDraft(e.target.value)}
+              className="select-glass w-full min-h-[54px] px-5 py-3 text-[20px] cursor-pointer"
+            >
+              {Object.values(I18N).map((pack) => (
+                <option key={pack.code} value={pack.code}>
+                  {pack.n}
+                </option>
+              ))}
+            </select>
+            <button
+              type="button"
+              onClick={handleLanguageContinue}
+              className="btn-primary min-h-[56px] min-w-[240px] px-8 py-3.5 text-[21px] cursor-pointer"
+            >
+              {CONT[selectedLangDraft] || 'Continue'}
+            </button>
+          </div>
+        )}
+
+        {/* Draw Screen */}
+        {screen === 'draw' && (
+          <DrawScreen
+            lang={lang}
+            mascotId={mascotId}
+            novaColor={appState.novaColor}
+            meteorType={appState.meteorType}
+            meteorColor={appState.meteorColor}
+            crewAccent={appState.crewAccent}
+            animate={appState.sensory.dwight && !appState.accessibility.seizureSafe}
+            hoverDraw={appState.hoverDraw}
+            onToggleHoverDraw={(val) => setAppState((prev) => ({ ...prev, hoverDraw: val }))}
+            onChangeMascot={handleChangeMascot}
+            onChangeNovaColor={handleChangeNovaColor}
+            onChangeMeteorType={handleChangeMeteorType}
+            onChangeMeteorColor={handleChangeMeteorColor}
+            onChangeCrewAccent={handleChangeCrewAccent}
+            onKeep={handleKeepDwight}
+            onPreviewCreated={(msg) => {
+              playSfx('pop');
+              speakAndReact(msg, 'happy', 2600);
+            }}
+            onSpeak={(msg) => speakAndReact(msg, 'happy', 2600)}
+          />
+        )}
+
+        {/* Home Screen */}
+        {screen === 'home' && (
+          <div className="w-full max-w-xl mx-auto flex flex-col items-center gap-4 text-center pt-2">
+            {/* Quick Dual-Track Switcher on Home */}
+            <div
+              role="group"
+              aria-label="Choose app age portion"
+              className="segmented-track inline-flex items-center gap-1"
+            >
+              <button
+                type="button"
+                onClick={() => handleChangeTrack('3-8')}
+                className={`min-h-[40px] px-5 py-1.5 rounded-full text-[14px] font-semibold cursor-pointer transition-all whitespace-nowrap ${
+                  appState.ageTrack === '3-8'
+                    ? 'btn-primary'
+                    : 'text-[#c3caeb] hover:text-[#f5f3ff]'
+                }`}
+              >
+                Ages 3–8 · Explorers
+              </button>
+              <button
+                type="button"
+                onClick={() => handleChangeTrack('9-16')}
+                className={`min-h-[40px] px-5 py-1.5 rounded-full text-[14px] font-semibold cursor-pointer transition-all whitespace-nowrap ${
+                  appState.ageTrack === '9-16'
+                    ? 'btn-mint'
+                    : 'text-[#c3caeb] hover:text-[#f5f3ff]'
+                }`}
+              >
+                Ages 9–16 · Cosmic Crew
+              </button>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => speakAndReact(homeBubble, 'happy', 3000)}
+              className="dwight-bubble dwight-bubble-tail pop-in max-w-md w-full"
+              role="status"
+            >
+              {homeBubble}
+            </button>
+
+            <div className="relative w-full max-w-[440px] h-[290px] sm:h-[310px]">
+              <PlanetCanvas
+                planet={currentWorld.k}
+                width={520}
+                height={200}
+                cx={260}
+                cy={480}
+                radius={420}
+                className="absolute left-0 bottom-0 w-full h-auto pointer-events-none"
+              />
+              <DwightCanvas
+                points={dwightPoints}
+                outfit={appState.outfit}
+                mascotId={mascotId}
+                novaColor={appState.novaColor}
+                meteorType={appState.meteorType}
+                meteorColor={appState.meteorColor}
+                crewAccent={appState.crewAccent}
+                mood={mood}
+                talkingUntil={talkingUntil}
+                animate={appState.sensory.dwight && !appState.accessibility.seizureSafe}
+                ariaLabel={mascotTitle}
+                onClick={handleTapDwightHome}
+                className="absolute left-1/2 bottom-9 -translate-x-1/2 w-[235px] h-[235px] sm:w-[260px] sm:h-[260px] cursor-pointer"
+              />
+            </div>
+
+            <div className="space-y-1">
+              <h1 className="text-3xl font-semibold text-[#f4f1ff]">Hi, I’m {mascotTitle}</h1>
+              <p className="text-[17px] text-[#b9c0e6] max-w-md">
+                {currentWorld.n} · {isTeensTrack ? currentWorld.themeTeens : currentWorld.theme}
+              </p>
+              <p className="text-[14px] text-[#b9c0e6]/80">{p(tr(lang, 'tap_hint'))}</p>
+            </div>
+
+            <div className="flex flex-wrap justify-center gap-3 pt-2">
+              <button
+                type="button"
+                onClick={() => setScreen('missions')}
+                className="btn-primary min-h-[56px] min-w-[235px] px-8 py-3.5 text-[20px] cursor-pointer flex items-center justify-center gap-2.5 whitespace-nowrap"
+              >
+                <Rocket className="w-5 h-5" />
+                <span>{isTeensTrack ? 'Crew Missions (9–16)' : 'Explore Missions (3–8)'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setScreen('stars')}
+                className="btn-glass min-h-[56px] px-7 py-3.5 text-[18px] font-medium cursor-pointer flex items-center gap-2.5 whitespace-nowrap"
+              >
+                <Compass className="w-5 h-5 text-[#ffd07d]" />
+                <span>{NAV_STARS[lang.code] || 'Stars'}</span>
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Age & Progression Mission Library */}
+        {screen === 'missions' && (
+          <MissionLibrary
+            ageTrack={appState.ageTrack}
+            onChangeTrack={handleChangeTrack}
+            selectedAge={appState.selectedAgeGroup}
+            onChangeAge={(age: AgeGroup) =>
+              setAppState((prev) => ({ ...prev, selectedAgeGroup: age, ageTrack: getTrackForAge(age) }))
+            }
+            customMissions={appState.customMissions}
+            completedIds={appState.stats.completedMissionIds}
+            missionsCompleted={appState.stats.missionsCompleted}
+            starsEarned={appState.stats.starsEarned}
+            stage={appState.stage}
+            mascotName={mascotName}
+            onLaunchMission={(m) => startMissionPack(m)}
+          />
+        )}
+
+        {/* Active Mission Runner */}
+        {screen === 'mission' && (
+          <div className="w-full max-w-lg mx-auto flex flex-col items-center gap-4 text-center pt-2">
+            <button
+              type="button"
+              onClick={() => speakAndReact(missionBubble, 'happy', 2600)}
+              className="dwight-bubble dwight-bubble-tail pop-in max-w-md w-full"
+              role="status"
+            >
+              {missionBubble}
+            </button>
+
+            <DwightCanvas
+              points={dwightPoints}
+              outfit={appState.outfit}
+              mascotId={mascotId}
+              novaColor={appState.novaColor}
+              meteorType={appState.meteorType}
+              meteorColor={appState.meteorColor}
+              crewAccent={appState.crewAccent}
+              mood={mood}
+              talkingUntil={talkingUntil}
+              animate={appState.sensory.dwight && !appState.accessibility.seizureSafe}
+              ariaLabel={mascotTitle}
+              className="w-[125px] h-[125px]"
+            />
+
+            <div className="w-full space-y-2">
+              <div className="flex items-center justify-between text-[16px] text-[#b9c0e6] px-1">
+                <span>{activeMission ? activeMission.title : tr(lang, 'mname')}</span>
+                <span className="tabular-nums">
+                  {missionIdx + 1} / {steps.length}
+                </span>
+              </div>
+              <div className="w-full h-4 bg-[#1a224e]/80 rounded-full overflow-hidden">
+                <div
+                  className="fuel-bar-fill h-full bg-[#6ff0b4] transition-all duration-500"
+                  style={{ width: `${fuelPct}%` }}
+                />
+              </div>
+            </div>
+
+            <div className="glass-card w-full p-7 flex flex-col items-center gap-2.5 pop-in">
+              <div className="text-[72px] leading-none" aria-hidden="true">
+                {stepPic(currentStep)}
+              </div>
+              <div className="text-[26px] font-semibold text-[#f5f3ff] leading-tight">{currentStep}</div>
+            </div>
+
+            <div className="flex flex-wrap justify-center gap-3">
+              <button
+                type="button"
+                onClick={() => setScreen('missions')}
+                className="btn-glass min-h-[54px] px-6 py-3 text-[17px] font-medium cursor-pointer whitespace-nowrap"
+              >
+                All Missions
+              </button>
+              <button
+                type="button"
+                onClick={handleMissionDone}
+                className="btn-primary min-h-[56px] min-w-[215px] px-8 py-3.5 text-[21px] cursor-pointer whitespace-nowrap"
+              >
+                {tr(lang, 'done')}
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Mission Complete */}
+        {screen === 'win' && (
+          <div className="w-full max-w-lg mx-auto flex flex-col items-center gap-4 text-center pt-4">
+            <button
+              type="button"
+              onClick={() => speakAndReact(winBubble, 'proud', 3000)}
+              className="dwight-bubble dwight-bubble-tail pop-in max-w-md w-full"
+              role="status"
+            >
+              {winBubble}
+            </button>
+            <DwightCanvas
+              points={dwightPoints}
+              outfit={appState.outfit}
+              mascotId={mascotId}
+              novaColor={appState.novaColor}
+              meteorType={appState.meteorType}
+              meteorColor={appState.meteorColor}
+              crewAccent={appState.crewAccent}
+              mood="proud"
+              talkingUntil={talkingUntil}
+              animate={appState.sensory.dwight && !appState.accessibility.seizureSafe}
+              ariaLabel={mascotTitle}
+              className="w-[230px] h-[230px] pop-in"
+            />
+            <h1 className="text-3xl font-semibold text-[#f4f1ff]">{tr(lang, 'win_h')}</h1>
+            <p className="text-[18px] text-[#b9c0e6] max-w-md">{winText}</p>
+            <div className="flex flex-wrap justify-center gap-3">
+              <button
+                type="button"
+                onClick={() => setScreen('journey')}
+                className="btn-primary min-h-[54px] px-7 py-3 text-[19px] cursor-pointer whitespace-nowrap"
+              >
+                See Growth Planets
+              </button>
+              <button
+                type="button"
+                onClick={() => setScreen('missions')}
+                className="btn-glass min-h-[54px] px-7 py-3 text-[18px] font-medium cursor-pointer whitespace-nowrap"
+              >
+                More Missions
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* 16 Developmental Growth Planets & 10 Outfits */}
+        {screen === 'journey' && (
+          <div className="w-full max-w-5xl mx-auto flex flex-col items-center gap-6">
+            <div className="text-center space-y-3">
+              <h1 className="text-3xl font-semibold text-[#f5f3ff]">{mascotName}’s 16 Growth Worlds</h1>
+              <p className="text-[16px] text-[#c3caeb] max-w-xl mx-auto">
+                Complete missions to travel from Earth to the Orion Nebula — each world matches your growth!
+              </p>
+              <div
+                role="group"
+                aria-label="Choose planet theme age track"
+                className="segmented-track inline-flex items-center gap-1"
+              >
+                <button
+                  type="button"
+                  onClick={() => handleChangeTrack('3-8')}
+                  className={`min-h-[38px] px-5 py-1 rounded-full text-[14px] font-semibold cursor-pointer whitespace-nowrap ${
+                    !isTeensTrack ? 'btn-primary' : 'text-[#c3caeb] hover:text-[#f5f3ff]'
+                  }`}
+                >
+                  Ages 3–8 Themes
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleChangeTrack('9-16')}
+                  className={`min-h-[38px] px-5 py-1 rounded-full text-[14px] font-semibold cursor-pointer whitespace-nowrap ${
+                    isTeensTrack ? 'btn-mint' : 'text-[#c3caeb] hover:text-[#f5f3ff]'
+                  }`}
+                >
+                  Ages 9–16 Themes
+                </button>
+              </div>
+            </div>
+
+            <div className="w-full grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+              {GROWTH_WORLDS.map((w, i) => {
+                const isHere = i === appState.stage;
+                const isDone = i <= appState.stage;
+                return (
+                  <div
+                    key={w.k}
+                    className={`flex flex-col gap-3 p-4 transition-opacity ${
+                      isHere
+                        ? 'choice-card-amber opacity-100'
+                        : isDone
+                          ? 'choice-card-mint opacity-100'
+                          : 'choice-card opacity-75'
+                    }`}
+                  >
+                    <div className="flex items-center gap-3">
+                      <PlanetCanvas
+                        planet={w.k}
+                        width={120}
+                        height={120}
+                        cx={60}
+                        cy={60}
+                        radius={w.k === 'saturn' || w.k === 'uranus' ? 28 : 42}
+                        className="w-[64px] h-[64px] shrink-0"
+                      />
+                      <div className="min-w-0 flex-1 text-start">
+                        <div className="text-[12px] font-semibold text-[#ffc060]">
+                          {w.ageHint} · {w.missionsNeeded} missions
+                        </div>
+                        <div className="text-[18px] font-semibold text-[#f4f1ff] leading-tight">{w.n}</div>
+                        <div className="text-[12px] text-[#6ff0b4]">
+                          {isTeensTrack ? w.themeTeens : w.theme}
+                        </div>
+                      </div>
+                    </div>
+                    <p className="text-[13px] text-[#d5dcf7] leading-snug text-start">
+                      {isTeensTrack ? w.summaryTeens : w.summary}
+                    </p>
+                    <p className="text-[12px] text-[#b9c0e6] italic text-start">★ {w.fact}</p>
+                  </div>
+                );
+              })}
+            </div>
+
+            <div className="w-full flex flex-col items-center gap-3 pt-2">
+              <p className="text-[20px] font-semibold text-[#f4f1ff]">Outfits for {mascotName}</p>
+              <div className="flex flex-wrap justify-center gap-3 w-full">
+                {OUTFIT_CATALOG.map((item) => {
+                  const unlocked = unlockedOutfits.has(item.key);
+                  const selected = appState.outfit === item.key;
+                  const unlockWorld = GROWTH_WORLDS.find((w) => w.o === item.key);
+                  return (
+                    <button
+                      key={item.key}
+                      type="button"
+                      disabled={!unlocked}
+                      onClick={() => {
+                        setAppState((prev) => ({ ...prev, outfit: item.key }));
+                        playSfx('outfit');
+                      }}
+                      className={`w-[128px] min-h-[104px] p-3 flex flex-col items-center justify-center gap-1 transition-all ${
+                        selected
+                          ? 'choice-card-amber text-[#f5f3ff]'
+                          : unlocked
+                            ? 'choice-card text-[#f5f3ff] cursor-pointer'
+                            : 'rounded-[24px] bg-[#141c44]/40 text-[#b9c0e6]/55 grayscale cursor-not-allowed'
+                      }`}
+                    >
+                      <span className="text-[30px] leading-none" aria-hidden="true">
+                        {item.emoji}
+                      </span>
+                      <span className="text-[13px] font-medium leading-tight text-center">{item.label}</span>
+                      {!unlocked && unlockWorld && (
+                        <span className="text-[11px] flex items-center gap-1 text-[#b9c0e6]/80">
+                          <Lock className="w-3 h-3" />
+                          <span>{unlockWorld.n}</span>
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Night Sky Finder + AR Observatory */}
+        {screen === 'stars' && (
+          <StarExplorer
+            lang={lang}
+            mascotId={mascotId}
+            constAnim={appState.sensory.constAnim}
+            seizureSafe={appState.accessibility.seizureSafe}
+            hoverPan={appState.hoverPanSky}
+            onToggleHoverPan={(val) => setAppState((prev) => ({ ...prev, hoverPanSky: val }))}
+            explored={appState.stats.exploredConstellations}
+            onDiscover={handleDiscoverConstellation}
+            onBonusStars={handleBonusStars}
+            onFactHeard={handleStarFactHeard}
+            onSpeak={(txt) => speakAndReact(txt, 'wow', 3400)}
+            onPlaySfx={(k) => playSfx(k)}
+          />
+        )}
+
+        {/* Parent Settings (with Lock, Auth, Accessibility, Custom Missions & Voices) */}
+        {screen === 'parent' && (
+          <ParentSettings
+            state={appState}
+            lang={lang}
+            stepsText={(appState.isCustomSteps && appState.customSteps?.length ? appState.customSteps : lang.steps).join('\n')}
+            user={user}
+            isUnlocked={parentUnlocked || !appState.parentLock.enabled || !appState.parentLock.hashHex}
+            onUnlock={() => setParentUnlocked(true)}
+            onLockNow={() => setParentUnlocked(false)}
+            onUpdateLock={updateLock}
+            onSyncCloud={handleSyncCloud}
+            onChangeMascot={handleChangeMascot}
+            onChangeNovaColor={handleChangeNovaColor}
+            onChangeMeteorType={handleChangeMeteorType}
+            onChangeMeteorColor={handleChangeMeteorColor}
+            onChangeCrewAccent={handleChangeCrewAccent}
+            onChangeTrack={handleChangeTrack}
+            onToggleHoverDraw={(val) => setAppState((prev) => ({ ...prev, hoverDraw: val }))}
+            onToggleHoverPan={(val) => setAppState((prev) => ({ ...prev, hoverPanSky: val }))}
+            onUpdateSensory={updateSensory}
+            onUpdateAccessibility={updateAccessibility}
+            onUpdateAudio={updateAudio}
+            onSaveSteps={handleSaveSteps}
+            onAddCustomMission={handleAddCustomMission}
+            onDeleteCustomMission={handleDeleteCustomMission}
+            onRedraw={() => setScreen('draw')}
+            onEraseAll={handleEraseAll}
+            onTestSfx={() => {
+              const kind = SFX_CYCLE[sfxPreviewIdxRef.current % SFX_CYCLE.length];
+              sfxPreviewIdxRef.current++;
+              playSfx(kind);
+            }}
+            onTestVoice={() => {
+              speakAndReact(p(tr(lang, 'v_sample') || tr(lang, 'hi')), 'happy', 2800);
+            }}
+          />
+        )}
+      </main>
+
+      {/* Hearing-Accessibility Live Sound & Speech Caption Bar */}
+      {showCaptions && liveCaption && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed bottom-16 md:bottom-4 left-1/2 -translate-x-1/2 z-40 max-w-xl w-[calc(100%-24px)] bg-[#070b1c]/92 border-2 border-[#6ff0b4] text-[#f4f1ff] px-4 py-2.5 rounded-2xl text-[15px] text-center shadow-lg"
+        >
+          {liveCaption}
+        </div>
+      )}
+
+      {/* Mobile Bottom Navigation */}
+      {isReady && (
+        <nav
+          aria-label="Mobile navigation"
+          className="md:hidden fixed bottom-0 left-0 right-0 z-30 flex items-center gap-1 px-1.5 py-1.5 bg-[#0d1438]/92 backdrop-blur-md border-t border-[#b9c0e6]/20"
+          style={{ paddingBottom: 'max(6px, env(safe-area-inset-bottom, 0px))' }}
+        >
+          {navItems.map(({ id, label, Icon }) => {
+            const active = screen === id || ((screen === 'mission' || screen === 'win') && id === 'missions');
+            return (
+              <button
+                key={id}
+                type="button"
+                onClick={() => handleNavClick(id)}
+                className={`flex-1 min-w-0 min-h-[48px] flex flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-1 cursor-pointer ${
+                  active ? 'bg-[#070b1c] text-[#ffc060] font-semibold' : 'text-[#b9c0e6]'
+                }`}
+              >
+                <Icon className="w-[18px] h-[18px] shrink-0" />
+                <span className="text-[11px] leading-none truncate w-full text-center">{label}</span>
+              </button>
+            );
+          })}
+        </nav>
+      )}
+      <OfflineIndicator />
+    </div>
+  );
+}

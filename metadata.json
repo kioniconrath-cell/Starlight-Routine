@@ -1,0 +1,6 @@
+{
+  "name": "Dwight on Time",
+  "description": "A calm space-themed routine and astronomy app for kids. Draw your own meteorite buddy (Dwight or Nova), complete routine missions, explore planets, and discover constellations in AR or simulated sky mode.",
+  "requestFramePermissions": ["camera", "geolocation"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
