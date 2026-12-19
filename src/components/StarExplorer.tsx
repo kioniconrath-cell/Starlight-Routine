@@ -5,6 +5,8 @@ import {
   Compass,
   Grid,
   MapPin,
+  Maximize2,
+  Minimize2,
   Minus,
   Moon,
   Plus,
@@ -191,6 +193,7 @@ export function StarExplorer({
 
   const [camOn, setCamOn] = useState(false);
   const [sensOn, setSensOn] = useState(false);
+  const [isFullscreen, setIsFullscreen] = useState(false);
   const [hasGPS, setHasGPS] = useState(false);
   const [timeMode, setTimeMode] = useState<SkyTimeMode>('tonight');
   const [sliderHours, setSliderHours] = useState(0);
@@ -373,9 +376,56 @@ export function StarExplorer({
   }, []);
 
   useEffect(() => {
+    const onFsChange = () => {
+      const nativeEl = document.fullscreenElement;
+      if (!nativeEl) {
+        setIsFullscreen((prev) => (prev ? false : prev));
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setIsFullscreen(false);
+      }
+    };
+    document.addEventListener('fullscreenchange', onFsChange);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('fullscreenchange', onFsChange);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!isFullscreen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [isFullscreen]);
+
+  const toggleFullscreen = useCallback(() => {
+    setIsFullscreen((prev) => {
+      const next = !prev;
+      const el = wrapRef.current;
+      if (next) {
+        if (el && typeof el.requestFullscreen === 'function' && !document.fullscreenElement) {
+          el.requestFullscreen().catch(() => {});
+        }
+      } else if (document.fullscreenElement && typeof document.exitFullscreen === 'function') {
+        document.exitFullscreen().catch(() => {});
+      }
+      return next;
+    });
+  }, []);
+
+  useEffect(() => {
     return () => {
       stopARCam();
       disableSkySensors();
+      if (document.fullscreenElement && typeof document.exitFullscreen === 'function') {
+        document.exitFullscreen().catch(() => {});
+      }
     };
   }, [stopARCam, disableSkySensors]);
 
@@ -1747,6 +1797,15 @@ export function StarExplorer({
             <SlidersHorizontal className="w-4 h-4 text-[#ffd07d]" />
             <span>{arFilterLabel}</span>
           </button>
+
+          <button
+            type="button"
+            onClick={toggleFullscreen}
+            className="btn-glass-amber flex items-center gap-2 px-4 py-2 min-h-[42px] text-[14px] font-semibold whitespace-nowrap cursor-pointer"
+          >
+            <Maximize2 className="w-4 h-4" />
+            <span>Full Screen</span>
+          </button>
         </div>
 
         {/* Row 2: Sky Layers, Time, Jump To, Challenge */}
@@ -1856,7 +1915,11 @@ export function StarExplorer({
         <div className="lg:col-span-7 flex flex-col gap-3">
           <div
             ref={wrapRef}
-            className="relative w-full h-[380px] sm:h-[430px] lg:h-[480px] rounded-[28px] overflow-hidden border border-white/15 bg-[#040717] touch-none select-none shadow-[0_24px_60px_-20px_rgba(2,5,20,0.85)]"
+            className={
+              isFullscreen
+                ? 'fixed inset-0 z-[100] w-screen h-[100dvh] rounded-none border-0 overflow-hidden bg-[#040717] touch-none select-none'
+                : 'relative w-full h-[380px] sm:h-[430px] lg:h-[480px] rounded-[28px] overflow-hidden border border-white/15 bg-[#040717] touch-none select-none shadow-[0_24px_60px_-20px_rgba(2,5,20,0.85)]'
+            }
           >
             <video
               ref={videoRef}
@@ -1876,16 +1939,83 @@ export function StarExplorer({
               aria-label="Interactive star sky observatory"
               className={`absolute inset-0 w-full h-full block ${hoverPan ? 'cursor-crosshair' : 'cursor-grab active:cursor-grabbing'}`}
             />
+
+            {/* Top Overlay Controls */}
+            {isFullscreen ? (
+              <div className="absolute top-3 left-3 right-3 flex flex-wrap items-center justify-between gap-2 pointer-events-none z-10">
+                <button
+                  type="button"
+                  onClick={toggleFullscreen}
+                  className="pointer-events-auto btn-glass-amber flex items-center gap-2 px-4 py-2 min-h-[42px] text-[14px] font-semibold cursor-pointer whitespace-nowrap"
+                >
+                  <Minimize2 className="w-4 h-4" />
+                  <span>Exit Full Screen</span>
+                </button>
+                <div className="flex flex-wrap items-center gap-1.5 pointer-events-auto">
+                  <button
+                    type="button"
+                    onClick={toggleSkySensors}
+                    aria-label={sensOn ? tr(lang, 'st_sens_on') : tr(lang, 'st_sens_off')}
+                    className={`flex items-center gap-1.5 px-3.5 py-2 min-h-[40px] text-[13px] font-medium cursor-pointer whitespace-nowrap ${
+                      sensOn ? 'btn-glass-active' : 'btn-glass'
+                    }`}
+                  >
+                    <Compass className="w-4 h-4" />
+                    <span className="hidden sm:inline">{sensOn ? 'Sensors On' : 'Sensors'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={toggleARCam}
+                    aria-label={camOn ? tr(lang, 'st_cam_on') : tr(lang, 'st_cam_off')}
+                    className={`flex items-center gap-1.5 px-3.5 py-2 min-h-[40px] text-[13px] font-medium cursor-pointer whitespace-nowrap ${
+                      camOn ? 'btn-glass-active' : 'btn-glass'
+                    }`}
+                  >
+                    {camOn ? <CameraOff className="w-4 h-4" /> : <Camera className="w-4 h-4" />}
+                    <span className="hidden sm:inline">{camOn ? 'Camera Off' : 'Camera'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const next = !showGrid;
+                      skyRef.current.showGrid = next;
+                      setShowGrid(next);
+                    }}
+                    aria-label="Toggle sky grid"
+                    className={`w-10 h-10 !p-0 rounded-full flex items-center justify-center cursor-pointer ${
+                      showGrid ? 'btn-glass-active' : 'btn-glass'
+                    }`}
+                  >
+                    <Grid className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={toggleFullscreen}
+                aria-label="Expand star finder to full screen"
+                title="Full Screen"
+                className="btn-glass absolute right-3 top-3 z-10 w-10 h-10 !p-0 rounded-full flex items-center justify-center cursor-pointer"
+              >
+                <Maximize2 className="w-4 h-4 text-[#ffd07d]" />
+              </button>
+            )}
+
             <div className="absolute left-3 bottom-3 bg-[#070b1c]/72 text-[#f4f1ff] px-3 py-1 rounded-full text-[12px] tabular-nums pointer-events-none border border-white/12 backdrop-blur-md">
               {hudText}
             </div>
             {lockedTarget && (
-              <div className="absolute left-1/2 top-12 -translate-x-1/2 bg-[#070b1c]/78 text-[#ffd07d] px-3.5 py-1 rounded-full text-[12px] font-semibold pointer-events-none border border-[#ffc060]/65 backdrop-blur-md whitespace-nowrap">
+              <div
+                className={`absolute left-1/2 -translate-x-1/2 bg-[#070b1c]/78 text-[#ffd07d] px-3.5 py-1 rounded-full text-[12px] font-semibold pointer-events-none border border-[#ffc060]/65 backdrop-blur-md whitespace-nowrap ${
+                  isFullscreen ? 'top-16' : 'top-12'
+                }`}
+              >
                 ◎ Target Locked: {lockedTarget}
               </div>
             )}
             {guideText && (
-              <div className="absolute left-1/2 bottom-3 -translate-x-1/2 bg-[#070b1c]/80 text-[#ffd07d] px-4 py-1.5 rounded-full text-[13px] font-semibold pointer-events-none border border-[#ffc060]/70 backdrop-blur-md whitespace-nowrap">
+              <div className="absolute left-1/2 bottom-12 sm:bottom-3 -translate-x-1/2 bg-[#070b1c]/80 text-[#ffd07d] px-4 py-1.5 rounded-full text-[13px] font-semibold pointer-events-none border border-[#ffc060]/70 backdrop-blur-md whitespace-nowrap">
                 {guideText}
               </div>
             )}
