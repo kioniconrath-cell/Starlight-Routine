@@ -6,11 +6,13 @@ import {
   Rocket,
   Sparkles,
   Volume2,
+  VolumeX,
   X,
 } from 'lucide-react';
 import { AgeTrack, GrowthWorld, OutfitKey } from '../types';
 import { GROWTH_WORLDS, OUTFIT_CATALOG } from '../data/missions';
 import { localizeEnglish } from '../data/i18n';
+import { spaceAudio } from '../utils/audio';
 import { PlanetCanvas } from './PlanetCanvas';
 
 interface JourneyScreenProps {
@@ -27,6 +29,7 @@ interface JourneyScreenProps {
   onEquipOutfit: (outfit: OutfitKey) => void;
   onGoToMissions: () => void;
   onSpeakFacts: (text: string) => void;
+  onStopSpeaking: () => void;
 }
 
 export function JourneyScreen({
@@ -43,8 +46,27 @@ export function JourneyScreen({
   onEquipOutfit,
   onGoToMissions,
   onSpeakFacts,
+  onStopSpeaking,
 }: JourneyScreenProps) {
   const [selectedIdx, setSelectedIdx] = useState<number | null>(initialOpenWorldIndex);
+  const [isReading, setIsReading] = useState(false);
+
+  // Sync Read Aloud button state with actual speech playback
+  useEffect(() => {
+    spaceAudio.setSpeakingListener((speaking) => {
+      setIsReading(speaking);
+    });
+    return () => {
+      spaceAudio.setSpeakingListener(null);
+      onStopSpeaking();
+    };
+  }, [onStopSpeaking]);
+
+  // Stop speech automatically whenever the open world changes or closes
+  useEffect(() => {
+    onStopSpeaking();
+    setIsReading(false);
+  }, [selectedIdx, onStopSpeaking]);
 
   useEffect(() => {
     if (initialOpenWorldIndex !== null && initialOpenWorldIndex >= 0 && initialOpenWorldIndex < GROWTH_WORLDS.length) {
@@ -56,11 +78,14 @@ export function JourneyScreen({
   useEffect(() => {
     if (selectedIdx === null) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setSelectedIdx(null);
+      if (e.key === 'Escape') {
+        onStopSpeaking();
+        setSelectedIdx(null);
+      }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [selectedIdx]);
+  }, [selectedIdx, onStopSpeaking]);
 
   const loc = (s: string) => localizeEnglish(s, langCode);
 
@@ -371,15 +396,32 @@ export function JourneyScreen({
                     <button
                       type="button"
                       onClick={() => {
-                        const allFacts = [selectedWorld.fact, ...(selectedWorld.moreFacts || [])]
-                          .map((f) => loc(f))
-                          .join(' ');
-                        onSpeakFacts(`${selectedWorld.n}. ${allFacts}`);
+                        if (isReading) {
+                          onStopSpeaking();
+                          setIsReading(false);
+                        } else {
+                          const allFacts = [selectedWorld.fact, ...(selectedWorld.moreFacts || [])]
+                            .map((f) => loc(f))
+                            .join(' ');
+                          onSpeakFacts(`${selectedWorld.n}. ${allFacts}`);
+                        }
                       }}
-                      className="btn-glass px-3 py-1.5 min-h-[36px] text-[13px] font-medium cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap"
+                      aria-pressed={isReading}
+                      className={`px-3 py-1.5 min-h-[36px] text-[13px] font-medium cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap ${
+                        isReading ? 'btn-glass-active text-[#ffd07d]' : 'btn-glass'
+                      }`}
                     >
-                      <Volume2 className="w-4 h-4 text-[#ffd07d]" />
-                      <span>Read Aloud</span>
+                      {isReading ? (
+                        <>
+                          <VolumeX className="w-4 h-4 text-[#ffd07d]" />
+                          <span>Stop Reading</span>
+                        </>
+                      ) : (
+                        <>
+                          <Volume2 className="w-4 h-4 text-[#ffd07d]" />
+                          <span>Read Aloud</span>
+                        </>
+                      )}
                     </button>
                   </div>
                   <ul className="space-y-2 text-[14px] text-[#e5e9fc] leading-snug">

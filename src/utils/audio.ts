@@ -981,10 +981,15 @@ class CalmSpaceAudio {
   }
 
   private captionCb: ((text: string) => void) | null = null;
+  private speakingCb: ((speaking: boolean) => void) | null = null;
   private clearSpeech = false;
 
   setCaptionListener(cb: ((text: string) => void) | null) {
     this.captionCb = cb;
+  }
+
+  setSpeakingListener(cb: ((speaking: boolean) => void) | null) {
+    this.speakingCb = cb;
   }
 
   setClearSpeech(enabled: boolean) {
@@ -993,6 +998,10 @@ class CalmSpaceAudio {
 
   private emitCaption(text: string) {
     if (this.captionCb) this.captionCb(text);
+  }
+
+  private emitSpeaking(speaking: boolean) {
+    if (this.speakingCb) this.speakingCb(speaking);
   }
 
   private speakDeviceFallback(text: string, appCode: string, audio: AudioSettings) {
@@ -1011,12 +1020,23 @@ class CalmSpaceAudio {
       u.pitch = st.pitch;
       u.rate = this.clearSpeech ? Math.max(0.7, st.rate * 0.88) : st.rate;
       u.volume = audio.voiceVol;
-      u.onstart = () => this.setDucking(true);
-      u.onend = () => this.scheduleDuckRelease(280);
-      u.onerror = () => this.scheduleDuckRelease(150);
+      u.onstart = () => {
+        this.setDucking(true);
+        this.emitSpeaking(true);
+      };
+      u.onend = () => {
+        this.emitSpeaking(false);
+        this.scheduleDuckRelease(280);
+      };
+      u.onerror = () => {
+        this.emitSpeaking(false);
+        this.scheduleDuckRelease(150);
+      };
       this.setDucking(true);
+      this.emitSpeaking(true);
       window.speechSynthesis.speak(u);
     } catch {
+      this.emitSpeaking(false);
       this.scheduleDuckRelease(100);
     }
   }
@@ -1027,6 +1047,7 @@ class CalmSpaceAudio {
     if (audio.muted || !audio.narration) return;
     this.cancelSpeech();
     const mySeq = ++this.speakSeq;
+    this.emitSpeaking(true);
 
     if (audio.voiceSource === 'device') {
       this.speakDeviceFallback(text, appCode, audio);
@@ -1103,13 +1124,27 @@ class CalmSpaceAudio {
       }
       const el = new Audio(dataUrl);
       el.volume = Math.max(0.05, Math.min(1, volume));
-      el.addEventListener('playing', () => this.setDucking(true));
-      el.addEventListener('ended', () => this.scheduleDuckRelease(350));
-      el.addEventListener('error', () => this.scheduleDuckRelease(150));
+      el.addEventListener('playing', () => {
+        this.setDucking(true);
+        this.emitSpeaking(true);
+      });
+      el.addEventListener('ended', () => {
+        this.emitSpeaking(false);
+        this.scheduleDuckRelease(350);
+      });
+      el.addEventListener('error', () => {
+        this.emitSpeaking(false);
+        this.scheduleDuckRelease(150);
+      });
       this.ttsAudioEl = el;
       this.setDucking(true);
-      el.play().catch(() => this.scheduleDuckRelease(120));
+      this.emitSpeaking(true);
+      el.play().catch(() => {
+        this.emitSpeaking(false);
+        this.scheduleDuckRelease(120);
+      });
     } catch {
+      this.emitSpeaking(false);
       this.scheduleDuckRelease(120);
     }
   }
@@ -1132,6 +1167,7 @@ class CalmSpaceAudio {
     if (typeof window !== 'undefined' && 'speechSynthesis' in window && window.speechSynthesis) {
       window.speechSynthesis.cancel();
     }
+    this.emitSpeaking(false);
     this.scheduleDuckRelease(180);
   }
 }

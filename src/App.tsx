@@ -606,7 +606,15 @@ export default function App() {
     { id: 'parent', label: lang.nav[4] || 'Parent', Icon: Settings },
   ];
 
+  const stopSpeaking = useCallback(() => {
+    spaceAudio.cancelSpeech();
+    setTalkingUntil(0);
+  }, []);
+
   const handleNavClick = (id: ScreenId) => {
+    if (id !== screen) {
+      stopSpeaking();
+    }
     if (id === 'parent' && appState.parentLock.enabled && !parentUnlocked) {
       setScreen('parent');
       return;
@@ -1130,8 +1138,12 @@ export default function App() {
               setAppState((prev) => ({ ...prev, outfit: nextOutfit }));
               playSfx('outfit');
             }}
-            onGoToMissions={() => setScreen('missions')}
+            onGoToMissions={() => {
+              stopSpeaking();
+              setScreen('missions');
+            }}
             onSpeakFacts={(text) => speakAndReact(text, 'wow', 4200)}
+            onStopSpeaking={stopSpeaking}
           />
         )}
 
