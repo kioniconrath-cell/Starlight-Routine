@@ -79,6 +79,11 @@ export function MissionLibrary({
 
   return (
     <div className="w-full max-w-5xl mx-auto flex flex-col gap-5">
+      <div className="glass-card px-4 py-3 text-center text-[13px] sm:text-[14px] text-[#dce2f9] leading-snug">
+        <strong className="text-[#ffd07d]">How it works:</strong> Pick your age group → tap{' '}
+        <strong>Start</strong> on a mission → do each step, then hold to charge or tap 3 stars to unlock new planets &amp; gear!
+      </div>
+
       {/* Dual-Portion App Switcher: Ages 3–8 vs Ages 9–16 */}
       <div
         role="group"

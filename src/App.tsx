@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Compass,
+  HelpCircle,
   Home,
   ListChecks,
   Pencil,
@@ -59,6 +60,8 @@ import { StarExplorer } from './components/StarExplorer';
 import { ParentSettings } from './components/ParentSettings';
 import { PWAInstallButton } from './components/PWAInstallButton';
 import { OfflineIndicator } from './components/OfflineIndicator';
+import { HelpGuideModal } from './components/HelpGuideModal';
+import { MissionRunner } from './components/MissionRunner';
 
 const SFX_CYCLE: SfxKind[] = ['pop', 'chime', 'twinkle', 'bubble', 'celesta', 'comet', 'outfit', 'win'];
 const SFX_LABELS: Record<SfxKind, string> = {
@@ -109,6 +112,7 @@ export default function App() {
   const [winText, setWinText] = useState('');
   const [lastUnlockStage, setLastUnlockStage] = useState<number | null>(null);
   const [openWorldIdx, setOpenWorldIdx] = useState<number | null>(null);
+  const [showGuide, setShowGuide] = useState(false);
 
   const lang = useMemo(() => getLangPack(appState.lang || selectedLangDraft), [appState.lang, selectedLangDraft]);
   const loc = useCallback((s: string) => localizeEnglish(s, lang.code), [lang.code]);
@@ -670,13 +674,24 @@ export default function App() {
           </nav>
 
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => setShowGuide(true)}
+              aria-label="How to use Starlight Routine"
+              title="How it works"
+              className="btn-glass w-[42px] h-[42px] lg:w-auto lg:px-3.5 !p-0 lg:!px-3.5 flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
+            >
+              <HelpCircle className="w-[18px] h-[18px] text-[#ffd07d] shrink-0" />
+              <span className="hidden lg:inline text-[13px] font-medium">Guide</span>
+            </button>
+
             <PWAInstallButton compact />
 
             <select
               aria-label="Language"
               value={lang.code}
               onChange={(e) => handleSelectLanguage(e.target.value)}
-              className="select-glass min-h-[42px] max-w-[104px] sm:max-w-[138px] px-2.5 sm:px-3.5 py-1.5 text-[14px] font-medium cursor-pointer"
+              className="select-glass min-h-[42px] max-w-[96px] sm:max-w-[138px] px-2 sm:px-3.5 py-1.5 text-[14px] font-medium cursor-pointer"
             >
               {Object.values(I18N).map((pack) => (
                 <option key={pack.code} value={pack.code}>
@@ -695,7 +710,7 @@ export default function App() {
                 }
               }}
               aria-label={appState.audio.muted ? 'Turn sound on' : 'Turn sound off'}
-              className={`min-h-[42px] px-3 flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap ${
+              className={`min-h-[42px] px-2.5 sm:px-3 flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap ${
                 appState.audio.muted ? 'btn-glass text-[#ffe09a] border-[#ffc060]/45' : 'btn-glass-active'
               }`}
             >
@@ -949,6 +964,15 @@ export default function App() {
                 <span>{NAV_STARS[lang.code] || 'Stars'}</span>
               </button>
             </div>
+
+            <button
+              type="button"
+              onClick={() => setShowGuide(true)}
+              className="text-[14px] text-[#ffd07d] hover:underline font-medium inline-flex items-center gap-1.5 cursor-pointer pt-1"
+            >
+              <HelpCircle className="w-4 h-4" />
+              <span>New here? How Starlight works</span>
+            </button>
           </div>
         )}
 
@@ -973,72 +997,52 @@ export default function App() {
           />
         )}
 
-        {/* Active Mission Runner */}
+        {/* Active Mission Runner (playful, spam-proof, stress-free) */}
         {screen === 'mission' && (
-          <div className="w-full max-w-lg mx-auto flex flex-col items-center gap-4 text-center pt-2">
-            <button
-              type="button"
-              onClick={() => speakAndReact(missionBubble, 'happy', 2600)}
-              className="dwight-bubble dwight-bubble-tail pop-in max-w-md w-full"
-              role="status"
-            >
-              {missionBubble}
-            </button>
-
-            <DwightCanvas
-              points={dwightPoints}
-              outfit={appState.outfit}
-              mascotId={mascotId}
-              novaColor={appState.novaColor}
-              meteorType={appState.meteorType}
-              meteorColor={appState.meteorColor}
-              crewAccent={appState.crewAccent}
-              mood={mood}
-              talkingUntil={talkingUntil}
-              animate={appState.sensory.dwight && !appState.accessibility.seizureSafe}
-              ariaLabel={mascotTitle}
-              className="w-[125px] h-[125px]"
-            />
-
-            <div className="w-full space-y-2">
-              <div className="flex items-center justify-between text-[16px] text-[#b9c0e6] px-1">
-                <span>{activeMission ? loc(activeMission.title) : tr(lang, 'mname')}</span>
-                <span className="tabular-nums">
-                  {missionIdx + 1} / {steps.length}
-                </span>
-              </div>
-              <div className="w-full h-4 bg-[#1a224e]/80 rounded-full overflow-hidden">
-                <div
-                  className="fuel-bar-fill h-full bg-[#6ff0b4] transition-all duration-500"
-                  style={{ width: `${fuelPct}%` }}
-                />
-              </div>
-            </div>
-
-            <div className="glass-card w-full p-7 flex flex-col items-center gap-2.5 pop-in">
-              <div className="text-[72px] leading-none" aria-hidden="true">
-                {stepPic(currentStep)}
-              </div>
-              <div className="text-[26px] font-semibold text-[#f5f3ff] leading-tight">{currentStep}</div>
-            </div>
-
-            <div className="flex flex-wrap justify-center gap-3">
-              <button
-                type="button"
-                onClick={() => setScreen('missions')}
-                className="btn-glass min-h-[54px] px-6 py-3 text-[17px] font-medium cursor-pointer whitespace-nowrap"
-              >
-                All Missions
-              </button>
-              <button
-                type="button"
-                onClick={handleMissionDone}
-                className="btn-primary min-h-[56px] w-full max-w-[260px] sm:w-auto sm:min-w-[215px] px-8 py-3.5 text-[20px] sm:text-[21px] cursor-pointer whitespace-nowrap"
-              >
-                {tr(lang, 'done')}
-              </button>
-            </div>
-          </div>
+          <MissionRunner
+            missionTitle={activeMission ? loc(activeMission.title) : tr(lang, 'mname')}
+            missionIdx={missionIdx}
+            totalSteps={steps.length}
+            currentStep={currentStep}
+            stepEmoji={stepPic(currentStep)}
+            missionBubble={missionBubble}
+            isTeensTrack={isTeensTrack}
+            mascotId={mascotId}
+            mascotTitle={mascotTitle}
+            dwightPoints={dwightPoints}
+            outfit={appState.outfit}
+            novaColor={appState.novaColor}
+            meteorType={appState.meteorType}
+            meteorColor={appState.meteorColor}
+            crewAccent={appState.crewAccent}
+            mood={mood}
+            talkingUntil={talkingUntil}
+            animateDwight={appState.sensory.dwight && !appState.accessibility.seizureSafe}
+            reduceMotion={appState.accessibility.seizureSafe || !appState.sensory.flash}
+            onSpeakText={speakAndReact}
+            onStopSpeaking={stopSpeaking}
+            onPlaySfx={playSfx}
+            onBackToList={() => {
+              stopSpeaking();
+              setScreen('missions');
+            }}
+            onPrevStep={() => {
+              const prev = Math.max(0, missionIdx - 1);
+              setMissionIdx(prev);
+              const stepText = loc(steps[prev] || '');
+              setMissionBubble(p(fmt(tr(lang, 'next'), lc(lang, stepText))));
+              playSfx('pop');
+            }}
+            onJumpToStep={(idx) => {
+              const target = Math.max(0, Math.min(steps.length - 1, idx));
+              setMissionIdx(target);
+              const stepText = loc(steps[target] || '');
+              setMissionBubble(p(fmt(tr(lang, 'next'), lc(lang, stepText))));
+              playSfx('pop');
+            }}
+            onCompleteStep={handleMissionDone}
+            onOpenGuide={() => setShowGuide(true)}
+          />
         )}
 
         {/* Mission Complete */}
@@ -1217,6 +1221,12 @@ export default function App() {
       )}
 
       <OfflineIndicator />
+      <HelpGuideModal
+        open={showGuide}
+        onClose={() => setShowGuide(false)}
+        onNavigate={(target) => handleNavClick(target)}
+        mascotName={mascotName}
+      />
     </div>
   );
 }

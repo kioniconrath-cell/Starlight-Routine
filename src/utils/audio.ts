@@ -159,11 +159,33 @@ class CalmSpaceAudio {
     if (this.studioTtsState === 'unavailable') return Promise.resolve(false);
     if (this.studioTtsProbe) return this.studioTtsProbe;
 
+    // Static Netlify deployments do not run the Express /api/tts backend
+    if (typeof window !== 'undefined') {
+      const host = window.location.hostname.toLowerCase();
+      if (host.endsWith('.netlify.app')) {
+        this.studioTtsState = 'unavailable';
+        return Promise.resolve(false);
+      }
+      try {
+        if (sessionStorage.getItem('starlight_tts_unavailable') === '1') {
+          this.studioTtsState = 'unavailable';
+          return Promise.resolve(false);
+        }
+      } catch {
+        // ignore storage restrictions
+      }
+    }
+
     this.studioTtsProbe = fetch('/api/tts/status')
       .then(async (r) => {
         const ct = r.headers.get('content-type') || '';
         if (!r.ok || !ct.includes('application/json')) {
           this.studioTtsState = 'unavailable';
+          try {
+            sessionStorage.setItem('starlight_tts_unavailable', '1');
+          } catch {
+            // ignore
+          }
           return false;
         }
         const d = (await r.json()) as { available?: boolean };

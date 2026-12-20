@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Check,
   Cloud,
@@ -20,6 +21,7 @@ import {
   Trash2,
   Unlock,
   Volume2,
+  X,
 } from 'lucide-react';
 import type { User } from 'firebase/auth';
 import {
@@ -47,6 +49,7 @@ import {
   VoiceStyleKey,
 } from '../types';
 import { MascotStylePicker } from './MascotStylePicker';
+import { FamilyFeedbackCard } from './FamilyFeedbackCard';
 import { fmt, personalizeText, tr } from '../data/i18n';
 import { MISSION_CATEGORIES, getAgesForTrack } from '../data/missions';
 import { AMB_STYLES, MUSIC_STYLES, STUDIO_VOICES, VOICE_STYLES } from '../utils/storage';
@@ -181,6 +184,7 @@ export function ParentSettings({
   const [cloudFlash, setCloudFlash] = useState(false);
   const [copiedCashTag, setCopiedCashTag] = useState(false);
   const [copiedShareLink, setCopiedShareLink] = useState(false);
+  const [showPaypalQr, setShowPaypalQr] = useState(false);
 
   const p = (s: string) => personalizeText(s, state.mascotId);
   const hasPasswordProvider = Boolean(user?.providerData.some((pd) => pd.providerId === 'password'));
@@ -1586,84 +1590,145 @@ export function ParentSettings({
         )}
       </div>
 
-      {/* ROW 5: Gentle, Optional Support & Donation Section (Parent-only) */}
-      <div className="glass-card p-5 flex flex-col gap-3.5">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div className="space-y-1 max-w-xl">
-            <h2 className="text-xl font-semibold text-[#ffd07d] flex items-center gap-2">
-              <Heart className="w-5 h-5 text-[#ff99c8]" />
-              <span>Support Starlight Routine (Optional)</span>
-            </h2>
-            <p className="text-[14px] text-[#c8cfee] leading-relaxed">
-              Every routine, buddy, voice, and stargazer feature is free for families—no ads, no paywalls, and no pressure. If this app helps your family and you would like to send an optional thank-you tip on Cash App to help cover voice and hosting costs, you can use the button below. This section stays strictly inside Parent Controls.
-            </p>
+      {/* ROW 5: Parent-Only Feedback & Comments */}
+      <FamilyFeedbackCard user={user} />
+
+      {/* ROW 6: Gentle, Optional Support & Donation Section (Parent-only) */}
+      <div className="glass-card p-5 flex flex-col gap-4">
+        <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-5">
+          <div className="space-y-3 max-w-xl">
+            <div className="space-y-1">
+              <h2 className="text-xl font-semibold text-[#ffd07d] flex items-center gap-2">
+                <Heart className="w-5 h-5 text-[#ff99c8]" />
+                <span>Support Starlight Routine (Optional)</span>
+              </h2>
+              <p className="text-[14px] text-[#c8cfee] leading-relaxed">
+                Every routine, buddy, voice, and stargazer feature is free for families—no ads, no paywalls, and no pressure. If this app helps your family and you would like to send an optional thank-you tip to help cover voice and hosting costs, you can use Cash App or PayPal below. This section stays strictly inside Parent Controls.
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2.5">
+              <a
+                href={CASH_APP_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="btn-mint inline-flex items-center gap-2 min-h-[46px] px-6 py-2.5 text-[15px] whitespace-nowrap"
+              >
+                <Heart className="w-4 h-4 fill-current" />
+                <span>Cash App ({CASH_APP_TAG})</span>
+                <ExternalLink className="w-4 h-4 opacity-80" />
+              </a>
+              <button
+                type="button"
+                onClick={async () => {
+                  try {
+                    await navigator.clipboard.writeText(CASH_APP_TAG);
+                    setCopiedCashTag(true);
+                    window.setTimeout(() => setCopiedCashTag(false), 2200);
+                  } catch {
+                    // Clipboard unavailable in restricted contexts
+                  }
+                }}
+                className="btn-glass inline-flex items-center gap-1.5 min-h-[46px] px-4 py-2 text-[14px] font-medium cursor-pointer whitespace-nowrap"
+              >
+                {copiedCashTag ? <Check className="w-4 h-4 text-[#7cf5be]" /> : <Copy className="w-4 h-4" />}
+                <span>{copiedCashTag ? 'Copied!' : 'Copy tag'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  const shareUrl =
+                    typeof window !== 'undefined' ? window.location.origin : '';
+                  if (!shareUrl) return;
+                  try {
+                    if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+                      await navigator.share({
+                        title: 'Starlight Routine',
+                        text: 'A calm, ad-free space routine app for kids and families.',
+                        url: shareUrl,
+                      });
+                      return;
+                    }
+                  } catch {
+                    // User cancelled share sheet or native share unavailable; fall back to clipboard copy
+                  }
+                  try {
+                    await navigator.clipboard.writeText(shareUrl);
+                    setCopiedShareLink(true);
+                    window.setTimeout(() => setCopiedShareLink(false), 2200);
+                  } catch {
+                    // Clipboard unavailable in restricted contexts
+                  }
+                }}
+                className="btn-glass inline-flex items-center gap-1.5 min-h-[46px] px-4 py-2 text-[14px] font-medium cursor-pointer whitespace-nowrap"
+              >
+                {copiedShareLink ? (
+                  <Check className="w-4 h-4 text-[#7cf5be]" />
+                ) : (
+                  <Share2 className="w-4 h-4 text-[#ffd07d]" />
+                )}
+                <span>{copiedShareLink ? 'Link copied!' : 'Share app link'}</span>
+              </button>
+            </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-            <a
-              href={CASH_APP_URL}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="btn-mint inline-flex items-center gap-2 min-h-[46px] px-6 py-2.5 text-[15px] whitespace-nowrap"
-            >
-              <Heart className="w-4 h-4 fill-current" />
-              <span>Support on Cash App ({CASH_APP_TAG})</span>
-              <ExternalLink className="w-4 h-4 opacity-80" />
-            </a>
-            <button
-              type="button"
-              onClick={async () => {
-                try {
-                  await navigator.clipboard.writeText(CASH_APP_TAG);
-                  setCopiedCashTag(true);
-                  window.setTimeout(() => setCopiedCashTag(false), 2200);
-                } catch {
-                  // Clipboard unavailable in restricted contexts
-                }
-              }}
-              className="btn-glass inline-flex items-center gap-1.5 min-h-[46px] px-4 py-2 text-[14px] font-medium cursor-pointer whitespace-nowrap"
-            >
-              {copiedCashTag ? <Check className="w-4 h-4 text-[#7cf5be]" /> : <Copy className="w-4 h-4" />}
-              <span>{copiedCashTag ? 'Copied!' : 'Copy tag'}</span>
-            </button>
-            <button
-              type="button"
-              onClick={async () => {
-                const shareUrl =
-                  typeof window !== 'undefined' ? window.location.origin : '';
-                if (!shareUrl) return;
-                try {
-                  if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
-                    await navigator.share({
-                      title: 'Starlight Routine',
-                      text: 'A calm, ad-free space routine app for kids and families.',
-                      url: shareUrl,
-                    });
-                    return;
-                  }
-                } catch {
-                  // User cancelled share sheet or native share unavailable; fall back to clipboard copy
-                }
-                try {
-                  await navigator.clipboard.writeText(shareUrl);
-                  setCopiedShareLink(true);
-                  window.setTimeout(() => setCopiedShareLink(false), 2200);
-                } catch {
-                  // Clipboard unavailable in restricted contexts
-                }
-              }}
-              className="btn-glass inline-flex items-center gap-1.5 min-h-[46px] px-4 py-2 text-[14px] font-medium cursor-pointer whitespace-nowrap"
-            >
-              {copiedShareLink ? (
-                <Check className="w-4 h-4 text-[#7cf5be]" />
-              ) : (
-                <Share2 className="w-4 h-4 text-[#ffd07d]" />
-              )}
-              <span>{copiedShareLink ? 'Link copied!' : 'Share app link'}</span>
-            </button>
-          </div>
+          {/* PayPal QR Code Option for families without Cash App */}
+          <button
+            type="button"
+            onClick={() => setShowPaypalQr(true)}
+            aria-label="Enlarge PayPal QR code for Kioni Conrath"
+            className="shrink-0 self-start lg:self-center rounded-2xl bg-[#0b1230]/80 border border-white/15 p-3 flex flex-col items-center gap-2 hover:border-[#ffd07d]/60 transition-colors cursor-pointer"
+          >
+            <img
+              src="/assets/aistudio/1975_10ecbf26.png"
+              alt="PayPal QR code for Kioni Conrath"
+              className="w-[126px] h-[126px] rounded-xl object-contain bg-black"
+            />
+            <span className="text-[12px] font-semibold text-[#f5f3ff]">
+              PayPal · Kioni Conrath
+            </span>
+            <span className="text-[11px] text-[#ffd07d]">Tap to enlarge QR</span>
+          </button>
         </div>
       </div>
+
+      {showPaypalQr &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="PayPal QR code for Kioni Conrath"
+            onClick={() => setShowPaypalQr(false)}
+            className="fixed inset-0 z-[120] bg-[#050817]/86 backdrop-blur-sm flex items-center justify-center p-4 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))]"
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="glass-card w-full max-w-sm max-vh-modal overflow-y-auto modal-scroll p-5 flex flex-col items-center gap-3 text-center border border-white/20"
+            >
+              <div className="w-full flex items-center justify-between gap-2">
+                <h3 className="text-lg font-semibold text-[#f5f3ff]">PayPal · Kioni Conrath</h3>
+                <button
+                  type="button"
+                  onClick={() => setShowPaypalQr(false)}
+                  aria-label="Close PayPal QR code"
+                  className="btn-glass w-9 h-9 !p-0 flex items-center justify-center cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <img
+                src="/assets/aistudio/1975_10ecbf26.png"
+                alt="PayPal QR code for Kioni Conrath"
+                className="w-full max-w-[280px] aspect-square rounded-2xl object-contain bg-black"
+              />
+              <p className="text-[13px] text-[#c8cfee] leading-snug">
+                Scan this QR code with your phone camera or inside the PayPal app. Thank you for supporting Starlight Routine!
+              </p>
+            </div>
+          </div>,
+          document.body
+        )}
     </div>
   );
 }

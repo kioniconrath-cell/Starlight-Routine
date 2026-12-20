@@ -79,12 +79,65 @@
         }
       },
       "required": ["ownerId", "stage", "lockEnabled", "createdAt", "updatedAt"]
+    },
+    "ParentFeedback": {
+      "title": "Parent Feedback & Comments",
+      "description": "Signed-in parent feedback, ideas, and star ratings visible strictly to the submitting parent and the verified app owner (no emails stored inside feedback docs).",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the submitting parent."
+        },
+        "authorLabel": {
+          "type": "string",
+          "maxLength": 40,
+          "description": "Optional non-PII display label such as 'Parent of 2' or first name."
+        },
+        "rating": {
+          "type": "number",
+          "description": "Star rating from 1 to 5."
+        },
+        "topic": {
+          "type": "string",
+          "enum": ["love", "idea", "bug", "question"],
+          "description": "Feedback category."
+        },
+        "message": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 600,
+          "description": "Short family feedback or feature suggestion."
+        },
+        "deviceNote": {
+          "type": "string",
+          "maxLength": 80,
+          "description": "Optional brief device/browser context when reporting a bug."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the comment was submitted."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of creation."
+        }
+      },
+      "required": ["ownerId", "rating", "topic", "message", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
     "/users/{userId}": {
       "schema": { "$ref": "#/entities/FamilySettings" },
       "description": "Private owner-only family profile, accessibility modes, mission progress, and salted PBKDF2 parental lock hash."
+    },
+    "/feedback/{feedbackId}": {
+      "schema": { "$ref": "#/entities/ParentFeedback" },
+      "description": "Private parent feedback & ratings readable/deletable only by the submitting parent or the verified app owner."
     }
   }
 }

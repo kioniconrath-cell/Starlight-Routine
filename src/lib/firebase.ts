@@ -15,12 +15,20 @@ import {
   updatePassword,
 } from 'firebase/auth';
 import {
+  addDoc,
+  collection,
+  deleteDoc,
   doc,
   getDoc,
   getDocFromServer,
+  getDocs,
   getFirestore,
+  limit,
+  orderBy,
+  query,
   serverTimestamp,
   setDoc,
+  where,
 } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
 
@@ -244,3 +252,107 @@ export async function changeAccountPassword(
 export async function signOutAccount(): Promise<void> {
   await signOut(auth);
 }
+
+export const APP_ADMIN_EMAIL = 'kioniconrath@gmail.com';
+
+export type FeedbackTopic = 'love' | 'idea' | 'bug' | 'question';
+
+export interface FeedbackEntry {
+  id: string;
+  ownerId: string;
+  authorLabel?: string;
+  rating: number;
+  topic: FeedbackTopic;
+  message: string;
+  deviceNote?: string;
+  createdAtMs: number;
+}
+
+export function isAdminUser(user: User | null): boolean {
+  return Boolean(
+    user &&
+      user.emailVerified &&
+      user.email &&
+      user.email.toLowerCase() === APP_ADMIN_EMAIL
+  );
+}
+
+export async function submitFamilyFeedback(
+  user: User,
+  input: {
+    authorLabel?: string;
+    rating: number;
+    topic: FeedbackTopic;
+    message: string;
+    deviceNote?: string;
+  }
+): Promise<string> {
+  const path = 'feedback';
+  const message = input.message.trim().slice(0, 600);
+  if (message.length < 3) {
+    throw new Error('Please write at least a short message (3+ characters).');
+  }
+  const rating = Math.max(1, Math.min(5, Math.round(input.rating)));
+  const authorLabel = (input.authorLabel || '').trim().slice(0, 40);
+  const deviceNote = (input.deviceNote || '').trim().slice(0, 80);
+
+  const payload: Record<string, unknown> = {
+    ownerId: user.uid,
+    rating,
+    topic: input.topic,
+    message,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  };
+  if (authorLabel) payload.authorLabel = authorLabel;
+  if (deviceNote) payload.deviceNote = deviceNote;
+
+  try {
+    const ref = await addDoc(collection(db, path), payload);
+    return ref.id;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function loadFamilyFeedback(user: User): Promise<FeedbackEntry[]> {
+  const path = 'feedback';
+  try {
+    const admin = isAdminUser(user);
+    const q = admin
+      ? query(collection(db, path), orderBy('createdAt', 'desc'), limit(50))
+      : query(collection(db, path), where('ownerId', '==', user.uid), limit(25));
+
+    const snap = await getDocs(q);
+    const rows: FeedbackEntry[] = snap.docs.map((d) => {
+      const data = d.data() as Record<string, unknown>;
+      const ts = data.createdAt as { toMillis?: () => number } | undefined;
+      return {
+        id: d.id,
+        ownerId: String(data.ownerId || ''),
+        authorLabel: typeof data.authorLabel === 'string' ? data.authorLabel : undefined,
+        rating: typeof data.rating === 'number' ? data.rating : 5,
+        topic: (['love', 'idea', 'bug', 'question'].includes(String(data.topic))
+          ? data.topic
+          : 'love') as FeedbackTopic,
+        message: String(data.message || ''),
+        deviceNote: typeof data.deviceNote === 'string' ? data.deviceNote : undefined,
+        createdAtMs: ts && typeof ts.toMillis === 'function' ? ts.toMillis() : 0,
+      };
+    });
+    rows.sort((a, b) => b.createdAtMs - a.createdAtMs);
+    return rows;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function deleteFamilyFeedback(feedbackId: string): Promise<void> {
+  const path = `feedback/${feedbackId}`;
+  try {
+    await deleteDoc(doc(db, 'feedback', feedbackId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+

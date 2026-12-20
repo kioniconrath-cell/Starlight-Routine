@@ -135,5 +135,49 @@ service cloud.firestore {
 
       allow delete: if isValidId(userId) && isOwner(userId);
     }
+
+    function isAppAdmin() {
+      return isSignedIn()
+        && request.auth.token.email_verified == true
+        && request.auth.token.email == 'kioniconrath@gmail.com';
+    }
+
+    function isValidFeedback(data) {
+      return data.keys().hasAll(['ownerId', 'rating', 'topic', 'message', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'ownerId',
+          'authorLabel',
+          'rating',
+          'topic',
+          'message',
+          'deviceNote',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.ownerId is string && isValidId(data.ownerId) && data.ownerId == request.auth.uid
+        && isValidOptionalString(data, 'authorLabel', 40)
+        && data.rating is int && data.rating >= 1 && data.rating <= 5
+        && data.topic in ['love', 'idea', 'bug', 'question']
+        && data.message is string && data.message.size() >= 3 && data.message.size() <= 600
+        && isValidOptionalString(data, 'deviceNote', 80)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Parent-only feedback & opinions (isolated to submitting parent + verified app owner)
+    match /feedback/{feedbackId} {
+      allow get: if isValidId(feedbackId) && (isAppAdmin() || (isSignedIn() && existing().ownerId == request.auth.uid));
+      allow list: if isAppAdmin() || (isSignedIn() && resource.data.ownerId == request.auth.uid);
+
+      allow create: if isValidId(feedbackId)
+        && isSignedIn()
+        && isValidFeedback(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if false;
+
+      allow delete: if isValidId(feedbackId) && (isAppAdmin() || (isSignedIn() && existing().ownerId == request.auth.uid));
+    }
   }
 }
