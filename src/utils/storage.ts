@@ -124,6 +124,20 @@ export function defaultState(): AppState {
       monoClearSpeech: false,
       haptics: false,
       visualOnly: false,
+      noHoldMode: false,
+      largeTargets: false,
+      leftHanded: false,
+      tapGuard: false,
+      warmTint: false,
+      solidCards: false,
+      readingFocus: false,
+      lowClutter: false,
+      autoReadSteps: false,
+      pictureFirst: false,
+      manualNext: false,
+      captionSize: 'normal',
+      captionPos: 'bottom',
+      vestibularSafe: prefersStatic,
     },
     parentLock: {
       enabled: false,
@@ -264,6 +278,18 @@ export function loadState(): AppState {
           'monoClearSpeech',
           'haptics',
           'visualOnly',
+          'noHoldMode',
+          'largeTargets',
+          'leftHanded',
+          'tapGuard',
+          'warmTint',
+          'solidCards',
+          'readingFocus',
+          'lowClutter',
+          'autoReadSteps',
+          'pictureFirst',
+          'manualNext',
+          'vestibularSafe',
         ] as const
       ).forEach((k) => {
         if (typeof a[k] === 'boolean') d.accessibility[k] = a[k];
@@ -279,6 +305,12 @@ export function loadState(): AppState {
       }
       if (a.textScale === 'normal' || a.textScale === 'large' || a.textScale === 'xlarge') {
         d.accessibility.textScale = a.textScale;
+      }
+      if (a.captionSize === 'normal' || a.captionSize === 'large' || a.captionSize === 'xlarge') {
+        d.accessibility.captionSize = a.captionSize;
+      }
+      if (a.captionPos === 'bottom' || a.captionPos === 'top') {
+        d.accessibility.captionPos = a.captionPos;
       }
     }
     if (p.parentLock) {

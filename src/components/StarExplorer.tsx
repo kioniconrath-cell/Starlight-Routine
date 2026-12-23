@@ -46,6 +46,8 @@ interface StarExplorerProps {
   mascotId: MascotId;
   constAnim: boolean;
   seizureSafe: boolean;
+  vestibularSafe?: boolean;
+  leftHanded?: boolean;
   hoverPan: boolean;
   onToggleHoverPan: (val: boolean) => void;
   explored: ConstellationId[];
@@ -173,6 +175,8 @@ export function StarExplorer({
   mascotId,
   constAnim,
   seizureSafe,
+  vestibularSafe = false,
+  leftHanded = false,
   hoverPan,
   onToggleHoverPan,
   explored,
@@ -268,8 +272,8 @@ export function StarExplorer({
 
   const langRef = useRef(lang);
   langRef.current = lang;
-  const constAnimRef = useRef(constAnim && !seizureSafe);
-  constAnimRef.current = constAnim && !seizureSafe;
+  const constAnimRef = useRef(constAnim && !seizureSafe && !vestibularSafe);
+  constAnimRef.current = constAnim && !seizureSafe && !vestibularSafe;
 
   const getSkyDate = useCallback((): Date => {
     const now = new Date();
@@ -2058,7 +2062,11 @@ export function StarExplorer({
             )}
 
             <div
-              className={`absolute left-[max(0.75rem,env(safe-area-inset-left))] max-w-[calc(100%-5.25rem)] truncate bg-[#070b1c]/72 text-[#f4f1ff] px-3 py-1 rounded-full text-[12px] tabular-nums pointer-events-none border border-white/12 backdrop-blur-md ${
+              className={`absolute ${
+                leftHanded
+                  ? 'right-[max(0.75rem,env(safe-area-inset-right))]'
+                  : 'left-[max(0.75rem,env(safe-area-inset-left))]'
+              } max-w-[calc(100%-5.25rem)] truncate bg-[#070b1c]/72 text-[#f4f1ff] px-3 py-1 rounded-full text-[12px] tabular-nums pointer-events-none border border-white/12 backdrop-blur-md ${
                 isFullscreen
                   ? 'bottom-[max(4.5rem,calc(env(safe-area-inset-bottom)+3.75rem))] sm:bottom-[max(0.75rem,env(safe-area-inset-bottom))]'
                   : 'bottom-3'
@@ -2086,7 +2094,13 @@ export function StarExplorer({
                 {guideText}
               </div>
             )}
-            <div className="absolute right-[max(0.75rem,env(safe-area-inset-right))] top-1/2 -translate-y-1/2 flex flex-col gap-2 z-10">
+            <div
+              className={`absolute ${
+                leftHanded
+                  ? 'left-[max(0.75rem,env(safe-area-inset-left))]'
+                  : 'right-[max(0.75rem,env(safe-area-inset-right))]'
+              } top-1/2 -translate-y-1/2 flex flex-col gap-2 z-10`}
+            >
               <button
                 type="button"
                 onClick={() => {

@@ -447,6 +447,134 @@
   box-shadow: inset 0 0 0 6px rgba(111, 240, 180, 0.85);
 }
 
+/* Keyboard / switch-access Skip to Main Content link */
+.skip-link {
+  position: fixed;
+  left: -9999px;
+  top: max(0.75rem, env(safe-area-inset-top, 0px));
+  z-index: 10000;
+  background: #ffc060;
+  color: #241938;
+  font-weight: 700;
+  font-size: 16px;
+  padding: 12px 20px;
+  border-radius: 9999px;
+  text-decoration: none;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+}
+.skip-link:focus,
+.skip-link:focus-visible {
+  left: max(0.75rem, env(safe-area-inset-left, 0px));
+  outline: 3px solid #6ff0b4;
+  outline-offset: 3px;
+}
+
+/* Warm amber / anti-glare screen tint (migraine, photophobia & evening comfort) */
+.warm-tint-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(255, 166, 72, 0.16);
+  pointer-events: none;
+  z-index: 9999;
+}
+
+/* Solid opaque cards / no background blur (low-vision clarity & older-device performance) */
+.solid-cards .glass-card,
+.solid-cards .choice-card,
+.solid-cards .choice-card-amber,
+.solid-cards .choice-card-mint,
+.solid-cards .segmented-track,
+.solid-cards .btn-glass,
+.solid-cards .btn-glass-active,
+.solid-cards .btn-glass-amber,
+.solid-cards .select-glass {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+.solid-cards .glass-card {
+  background: #11183a !important;
+  border-color: rgba(226, 234, 255, 0.28) !important;
+}
+.solid-cards .choice-card {
+  background: #161f48 !important;
+  border-color: rgba(226, 234, 255, 0.24) !important;
+}
+.solid-cards .segmented-track,
+.solid-cards .select-glass {
+  background: #0d1330 !important;
+}
+.solid-cards .btn-glass {
+  background: #1c2758 !important;
+}
+
+/* Extra-large touch targets & spacing (motor / mobility support) */
+.large-targets button,
+.large-targets select,
+.large-targets input[type="text"],
+.large-targets input[type="password"],
+.large-targets input[type="email"] {
+  min-height: 54px;
+}
+.large-targets input[type="checkbox"] {
+  width: 1.65rem;
+  height: 1.65rem;
+  flex-shrink: 0;
+}
+
+/* Vestibular / motion-sickness safe mode (freezes all animation & smooth scrolling) */
+.vestibular-safe *,
+.vestibular-safe *::before,
+.vestibular-safe *::after {
+  animation: none !important;
+  transition: none !important;
+  scroll-behavior: auto !important;
+}
+
+/* Ultra-simple low-clutter focus mode (autism / sensory overload support) */
+.low-clutter .clutter-hide {
+  display: none !important;
+}
+
+/* Picture-first visual communication mode (AAC / non-speaking & early reader support) */
+.picture-first {
+  line-height: 1.55;
+}
+.picture-first .dwight-bubble {
+  font-size: 20px;
+}
+
+/* Shape & pattern cues so active states aren't conveyed by color alone */
+.shape-labels button[aria-pressed="true"],
+.shape-labels .btn-glass-active {
+  border-width: 2px !important;
+  border-style: solid !important;
+}
+.shape-labels input[type="checkbox"]:checked {
+  outline: 2px solid #6ff0b4;
+  outline-offset: 2px;
+}
+
+/* Reading focus spotlight ring around the active mission step card */
+.reading-focus-target {
+  position: relative;
+  z-index: 25;
+  border-color: rgba(255, 208, 125, 0.78) !important;
+  box-shadow:
+    0 0 0 3px rgba(255, 208, 125, 0.35),
+    0 0 0 9999px rgba(4, 7, 20, 0.56) !important;
+}
+
+/* Live caption font sizing */
+.caption-size-large {
+  font-size: 18px !important;
+  padding: 12px 18px !important;
+}
+.caption-size-xlarge {
+  font-size: 22px !important;
+  padding: 14px 20px !important;
+  line-height: 1.35 !important;
+}
+
 /* AR Camera Filter Effects */
 .ar-filter-aurora {
   filter: hue-rotate(25deg) saturate(1.25) brightness(1.06);

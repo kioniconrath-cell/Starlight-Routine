@@ -233,14 +233,22 @@ export default function App() {
     const s = appState.sensory;
     const a = appState.accessibility;
     const root = document.documentElement;
-    document.body.classList.toggle('no-sky-anim', !s.sky || a.seizureSafe);
+    const stopMotion = a.seizureSafe || a.vestibularSafe;
+    document.body.classList.toggle('no-sky-anim', !s.sky || stopMotion);
     document.body.classList.toggle('no-sky-bg', !s.starsBg);
-    document.body.classList.toggle('no-flash', !s.flash || a.seizureSafe);
+    document.body.classList.toggle('no-flash', !s.flash || stopMotion);
 
     root.classList.toggle('seizure-safe', a.seizureSafe);
+    root.classList.toggle('vestibular-safe', a.vestibularSafe);
     root.classList.toggle('high-contrast', a.highContrast);
     root.classList.toggle('dyslexia-font', a.dyslexiaFont);
     root.classList.toggle('bold-outlines', a.boldOutlines);
+    root.classList.toggle('shape-labels', a.shapeLabels);
+    root.classList.toggle('solid-cards', a.solidCards);
+    root.classList.toggle('large-targets', a.largeTargets);
+    root.classList.toggle('low-clutter', a.lowClutter);
+    root.classList.toggle('picture-first', a.pictureFirst);
+    root.classList.toggle('left-handed', a.leftHanded);
     root.classList.remove('cb-protanopia', 'cb-deuteranopia', 'cb-tritanopia', 'cb-achromatopsia');
     if (a.colorBlindMode !== 'none') root.classList.add(`cb-${a.colorBlindMode}`);
 
@@ -470,7 +478,9 @@ export default function App() {
     const firstText = p(fmt(tr(lang, 'first'), lc(lang, firstStep)));
     setMissionBubble(firstText);
     setScreen('mission');
-    speakAndReact(firstText, 'happy', 2800);
+    if (!appState.accessibility.autoReadSteps) {
+      speakAndReact(firstText, 'happy', 2800);
+    }
   };
 
   const handleMissionDone = () => {
@@ -486,7 +496,9 @@ export default function App() {
       const nextStepText = loc(steps[next]);
       const nextText = p(fmt(tr(lang, 'next'), lc(lang, nextStepText)));
       setMissionBubble(nextText);
-      speakAndReact(nextText, 'proud', 2600);
+      if (!appState.accessibility.autoReadSteps) {
+        speakAndReact(nextText, 'proud', 2600);
+      }
       return;
     }
 
@@ -634,12 +646,24 @@ export default function App() {
   const isReady = screen !== 'lang';
   const showCaptions = appState.accessibility.captions || appState.accessibility.visualOnly;
 
+  const stopMotion = appState.accessibility.seizureSafe || appState.accessibility.vestibularSafe;
+  const captionSizeClass =
+    appState.accessibility.captionSize === 'xlarge'
+      ? 'caption-size-xlarge'
+      : appState.accessibility.captionSize === 'large'
+        ? 'caption-size-large'
+        : 'text-[15px]';
+
   return (
     <div className={`relative min-vh-screen flex flex-col ${visualAlertOn ? 'visual-alert-ring' : ''}`}>
+      <a href="#main-content" className="skip-link">
+        Skip to main content
+      </a>
+      {appState.accessibility.warmTint && <div className="warm-tint-overlay" aria-hidden="true" />}
       <AccessibilityFilters />
       <SkyBackground
         enabled={appState.sensory.starsBg}
-        animated={appState.sensory.sky && !appState.accessibility.seizureSafe}
+        animated={appState.sensory.sky && !stopMotion}
       />
 
       {/* Top Bar */}
@@ -782,7 +806,7 @@ export default function App() {
       )}
 
       {/* Main Content */}
-      <main className="relative flex-1 w-full px-3 sm:px-6 pt-4 pb-[max(6.5rem,calc(env(safe-area-inset-bottom)+5.5rem))] md:pb-24 flex flex-col items-center">
+      <main id="main-content" tabIndex={-1} className="relative flex-1 w-full px-3 sm:px-6 pt-4 pb-[max(6.5rem,calc(env(safe-area-inset-bottom)+5.5rem))] md:pb-24 flex flex-col items-center focus:outline-none">
         {/* Language & Sound Welcome Picker */}
         {screen === 'lang' && (
           <div className="w-full max-w-md mx-auto my-auto py-10 flex flex-col items-center gap-5 text-center">
@@ -852,7 +876,7 @@ export default function App() {
             meteorType={appState.meteorType}
             meteorColor={appState.meteorColor}
             crewAccent={appState.crewAccent}
-            animate={appState.sensory.dwight && !appState.accessibility.seizureSafe}
+            animate={appState.sensory.dwight && !stopMotion}
             hoverDraw={appState.hoverDraw}
             onToggleHoverDraw={(val) => setAppState((prev) => ({ ...prev, hoverDraw: val }))}
             onChangeMascot={handleChangeMascot}
@@ -931,7 +955,7 @@ export default function App() {
                 crewAccent={appState.crewAccent}
                 mood={mood}
                 talkingUntil={talkingUntil}
-                animate={appState.sensory.dwight && !appState.accessibility.seizureSafe}
+                animate={appState.sensory.dwight && !stopMotion}
                 ariaLabel={mascotTitle}
                 onClick={handleTapDwightHome}
                 className="absolute left-1/2 bottom-9 -translate-x-1/2 w-[235px] h-[235px] sm:w-[260px] sm:h-[260px] cursor-pointer"
@@ -1017,8 +1041,16 @@ export default function App() {
             crewAccent={appState.crewAccent}
             mood={mood}
             talkingUntil={talkingUntil}
-            animateDwight={appState.sensory.dwight && !appState.accessibility.seizureSafe}
-            reduceMotion={appState.accessibility.seizureSafe || !appState.sensory.flash}
+            animateDwight={appState.sensory.dwight && !stopMotion}
+            reduceMotion={stopMotion || !appState.sensory.flash}
+            noHoldMode={appState.accessibility.noHoldMode}
+            tapGuard={appState.accessibility.tapGuard}
+            readingFocus={appState.accessibility.readingFocus}
+            lowClutter={appState.accessibility.lowClutter}
+            autoReadSteps={appState.accessibility.autoReadSteps}
+            pictureFirst={appState.accessibility.pictureFirst}
+            manualNext={appState.accessibility.manualNext}
+            vestibularSafe={appState.accessibility.vestibularSafe}
             onSpeakText={speakAndReact}
             onStopSpeaking={stopSpeaking}
             onPlaySfx={playSfx}
@@ -1066,7 +1098,7 @@ export default function App() {
               crewAccent={appState.crewAccent}
               mood="proud"
               talkingUntil={talkingUntil}
-              animate={appState.sensory.dwight && !appState.accessibility.seizureSafe}
+              animate={appState.sensory.dwight && !stopMotion}
               ariaLabel={mascotTitle}
               className="w-[230px] h-[230px] pop-in"
             />
@@ -1158,6 +1190,8 @@ export default function App() {
             mascotId={mascotId}
             constAnim={appState.sensory.constAnim}
             seizureSafe={appState.accessibility.seizureSafe}
+            vestibularSafe={appState.accessibility.vestibularSafe}
+            leftHanded={appState.accessibility.leftHanded}
             hoverPan={appState.hoverPanSky}
             onToggleHoverPan={(val) => setAppState((prev) => ({ ...prev, hoverPanSky: val }))}
             explored={appState.stats.exploredConstellations}
@@ -1214,9 +1248,14 @@ export default function App() {
         <div
           role="status"
           aria-live="polite"
-          className="fixed bottom-[max(4.75rem,calc(env(safe-area-inset-bottom)+1rem))] left-1/2 -translate-x-1/2 z-40 max-w-lg w-[calc(100%-24px-env(safe-area-inset-left)-env(safe-area-inset-right))] bg-[#070b1c]/92 border-2 border-[#6ff0b4] text-[#f4f1ff] px-4 py-2.5 rounded-2xl text-[15px] text-center shadow-lg"
+          className={`fixed left-1/2 -translate-x-1/2 z-40 max-w-xl w-[calc(100%-24px-env(safe-area-inset-left)-env(safe-area-inset-right))] bg-[#070b1c]/94 border-2 border-[#6ff0b4] text-[#f4f1ff] px-4 py-2.5 rounded-2xl text-center shadow-lg inline-flex items-center justify-center gap-2 ${captionSizeClass} ${
+            appState.accessibility.captionPos === 'top'
+              ? 'top-[max(4.5rem,calc(env(safe-area-inset-top)+4rem))]'
+              : 'bottom-[max(4.75rem,calc(env(safe-area-inset-bottom)+1rem))]'
+          }`}
         >
-          {liveCaption}
+          <Volume2 className="w-4 h-4 text-[#6ff0b4] shrink-0" aria-hidden="true" />
+          <span className="leading-snug">{liveCaption}</span>
         </div>
       )}
 

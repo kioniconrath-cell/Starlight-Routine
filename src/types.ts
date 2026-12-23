@@ -80,6 +80,10 @@ export type ColorBlindMode = 'none' | 'protanopia' | 'deuteranopia' | 'tritanopi
 
 export type TextScale = 'normal' | 'large' | 'xlarge';
 
+export type CaptionSize = 'normal' | 'large' | 'xlarge';
+
+export type CaptionPosition = 'bottom' | 'top';
+
 export type Point2D = [number, number];
 
 export interface SensorySettings {
@@ -103,6 +107,24 @@ export interface AccessibilitySettings {
   monoClearSpeech: boolean;
   haptics: boolean;
   visualOnly: boolean;
+  // Motor & Mobility
+  noHoldMode: boolean;
+  largeTargets: boolean;
+  leftHanded: boolean;
+  tapGuard: boolean;
+  // Vision, Color & Light
+  warmTint: boolean;
+  solidCards: boolean;
+  readingFocus: boolean;
+  // Cognitive, Autism & Speech/AAC
+  lowClutter: boolean;
+  autoReadSteps: boolean;
+  pictureFirst: boolean;
+  manualNext: boolean;
+  // Hearing & Vestibular
+  captionSize: CaptionSize;
+  captionPos: CaptionPosition;
+  vestibularSafe: boolean;
 }
 
 export interface ParentalLockSettings {

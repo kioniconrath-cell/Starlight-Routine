@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react';
 import {
+  Brain,
   Check,
   Cloud,
   Ear,
   Eye,
   EyeOff,
+  Hand,
   KeyRound,
   Lock,
   LogOut,
@@ -26,6 +28,8 @@ import {
   AmbStyleKey,
   AppState,
   AudioSettings,
+  CaptionPosition,
+  CaptionSize,
   ColorBlindMode,
   CrewAccentKey,
   LangPack,
@@ -777,204 +781,528 @@ export function ParentSettings({
         </div>
       </div>
 
-      {/* ROW 2: Accessibility, Seizure-Safe, Colorblind, Vision & Hearing */}
-      <div className="glass-card p-5 flex flex-col gap-4">
-        <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-white/10">
-          <div>
+      {/* ROW 2: Accessibility & Inclusive Controls (4 Clean Professional Groups) */}
+      <div className="glass-card p-5 sm:p-6 flex flex-col gap-5">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-white/10">
+          <div className="space-y-0.5">
             <h2 className="text-xl font-semibold text-[#ffc060] flex items-center gap-2">
-              <ShieldAlert className="w-5 h-5" />
-              <span>Accessibility & Seizure-Safe Controls</span>
+              <ShieldAlert className="w-5 h-5 shrink-0" />
+              <span>Accessibility & Inclusive Controls</span>
             </h2>
             <p className="text-[14px] text-[#b9c0e6]">
-              Designed so every child can explore safely and comfortably.
+              Designed for motor, vision, cognitive, speech, hearing, and sensory comfort.
             </p>
           </div>
-          <label className="flex items-center gap-3 bg-[#6ff0b4]/12 border border-[#6ff0b4]/45 rounded-full px-5 py-2.5 cursor-pointer">
-            <span className="text-[15px] font-semibold text-[#7cf5be]">Seizure-Safe Mode</span>
-            <input
-              type="checkbox"
-              checked={state.accessibility.seizureSafe}
-              onChange={(e) => {
-                const on = e.target.checked;
-                onUpdateAccessibility({ seizureSafe: on });
-                if (on) {
-                  onUpdateSensory({ flash: false, sky: false, constAnim: false, dwight: false });
-                }
+          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+            <label className="flex items-center gap-2.5 bg-[#6ff0b4]/12 border border-[#6ff0b4]/45 rounded-full px-4 py-2 cursor-pointer min-h-[44px]">
+              <span className="text-[14px] font-semibold text-[#7cf5be] whitespace-nowrap">Seizure-Safe Mode</span>
+              <input
+                type="checkbox"
+                checked={state.accessibility.seizureSafe}
+                onChange={(e) => {
+                  const on = e.target.checked;
+                  onUpdateAccessibility({ seizureSafe: on, ...(on ? { vestibularSafe: true } : {}) });
+                  if (on) {
+                    onUpdateSensory({ flash: false, sky: false, constAnim: false, dwight: false });
+                  }
+                }}
+                className="w-5 h-5 accent-[#6ff0b4] cursor-pointer"
+              />
+            </label>
+            <button
+              type="button"
+              onClick={() => {
+                onUpdateAccessibility({
+                  seizureSafe: false,
+                  colorBlindMode: 'none',
+                  highContrast: false,
+                  textScale: 'normal',
+                  dyslexiaFont: false,
+                  boldOutlines: false,
+                  shapeLabels: false,
+                  captions: false,
+                  visualAlerts: false,
+                  monoClearSpeech: false,
+                  haptics: false,
+                  visualOnly: false,
+                  noHoldMode: false,
+                  largeTargets: false,
+                  leftHanded: false,
+                  tapGuard: false,
+                  warmTint: false,
+                  solidCards: false,
+                  readingFocus: false,
+                  lowClutter: false,
+                  autoReadSteps: false,
+                  pictureFirst: false,
+                  manualNext: false,
+                  captionSize: 'normal',
+                  captionPos: 'bottom',
+                  vestibularSafe: false,
+                });
+                onUpdateSensory({ dwight: true, sky: true, constAnim: true, flash: true, starsBg: true });
               }}
-              className="w-6 h-6 accent-[#6ff0b4] cursor-pointer"
-            />
-          </label>
+              className="btn-glass px-3.5 py-2 min-h-[44px] text-[13px] font-medium cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap"
+            >
+              <RotateCcw className="w-4 h-4 text-[#ffd07d]" />
+              <span>Reset</span>
+            </button>
+          </div>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          {/* Colorblind & Visual Impairment */}
-          <div className="flex flex-col gap-2.5">
-            <h3 className="text-[16px] font-semibold text-[#f4f1ff] flex items-center gap-1.5">
-              <Eye className="w-4 h-4 text-[#7fd4ff]" />
-              <span>Colorblind & Vision</span>
-            </h3>
-            <label className="text-[13px] text-[#b9c0e6]" htmlFor="cb-mode">Colorblind filter</label>
-            <select
-              id="cb-mode"
-              value={state.accessibility.colorBlindMode}
-              onChange={(e) => onUpdateAccessibility({ colorBlindMode: e.target.value as ColorBlindMode })}
-              className="select-glass w-full min-h-[42px] px-4 text-[14px] cursor-pointer"
-            >
-              <option value="none">Standard colors</option>
-              <option value="protanopia">Protanopia (Red-Weak)</option>
-              <option value="deuteranopia">Deuteranopia (Green-Weak)</option>
-              <option value="tritanopia">Tritanopia (Blue-Yellow)</option>
-              <option value="achromatopsia">Monochrome (Grayscale)</option>
-            </select>
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-stretch">
+          {/* Group 1: Motor & Mobility */}
+          <div className="bg-[#0d1433]/65 border border-white/10 rounded-2xl p-4 sm:p-5 flex flex-col gap-3">
+            <div className="flex items-start gap-3 pb-2 border-b border-white/8">
+              <div className="w-9 h-9 rounded-xl bg-[#ffc060]/15 border border-[#ffc060]/30 flex items-center justify-center shrink-0">
+                <Hand className="w-4 h-4 text-[#ffd07d]" />
+              </div>
+              <div className="min-w-0">
+                <h3 className="text-[16px] font-semibold text-[#f5f3ff] leading-snug">Motor & Mobility</h3>
+                <p className="text-[12px] text-[#9aa5d4] leading-snug">
+                  Easier tapping for tremors, limited reach, or one-handed use.
+                </p>
+              </div>
+            </div>
 
-            <label className="text-[13px] text-[#b9c0e6] mt-1" htmlFor="text-scale">Text size</label>
-            <select
-              id="text-scale"
-              value={state.accessibility.textScale}
-              onChange={(e) => onUpdateAccessibility({ textScale: e.target.value as TextScale })}
-              className="select-glass w-full min-h-[42px] px-4 text-[14px] cursor-pointer"
-            >
-              <option value="normal">Normal (100%)</option>
-              <option value="large">Large (112%)</option>
-              <option value="xlarge">Extra Large (124%)</option>
-            </select>
+            <div className="flex flex-col gap-2">
+              <label className="flex items-center justify-between gap-3 bg-[#16204c]/55 hover:bg-[#1b275c]/65 border border-white/8 rounded-xl px-3.5 py-2.5 cursor-pointer transition-colors">
+                <div className="min-w-0">
+                  <div className="text-[14px] font-medium text-[#f5f3ff]">Single-tap / No-hold mode</div>
+                  <div className="text-[12px] text-[#9aa5d4] leading-snug">Complete steps with one tap instead of pressing and holding.</div>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={state.accessibility.noHoldMode}
+                  onChange={(e) => onUpdateAccessibility({ noHoldMode: e.target.checked })}
+                  className="w-5 h-5 accent-[#6ff0b4] shrink-0 cursor-pointer"
+                />
+              </label>
 
-            <label className="flex items-center justify-between gap-2 bg-[#16204c]/55 border border-white/10 rounded-2xl px-3.5 py-2.5 cursor-pointer text-[14px]">
-              <span>High contrast mode</span>
-              <input
-                type="checkbox"
-                checked={state.accessibility.highContrast}
-                onChange={(e) => onUpdateAccessibility({ highContrast: e.target.checked })}
-                className="w-5 h-5 accent-[#6ff0b4]"
-              />
-            </label>
-            <label className="flex items-center justify-between gap-2 bg-[#16204c]/55 border border-white/10 rounded-2xl px-3.5 py-2.5 cursor-pointer text-[14px]">
-              <span>Dyslexia-friendly spacing</span>
-              <input
-                type="checkbox"
-                checked={state.accessibility.dyslexiaFont}
-                onChange={(e) => onUpdateAccessibility({ dyslexiaFont: e.target.checked })}
-                className="w-5 h-5 accent-[#6ff0b4]"
-              />
-            </label>
-            <label className="flex items-center justify-between gap-2 bg-[#16204c]/55 border border-white/10 rounded-2xl px-3.5 py-2.5 cursor-pointer text-[14px]">
-              <span>Bold button outlines</span>
-              <input
-                type="checkbox"
-                checked={state.accessibility.boldOutlines}
-                onChange={(e) => onUpdateAccessibility({ boldOutlines: e.target.checked })}
-                className="w-5 h-5 accent-[#6ff0b4]"
-              />
-            </label>
+              <label className="flex items-center justify-between gap-3 bg-[#16204c]/55 hover:bg-[#1b275c]/65 border border-white/8 rounded-xl px-3.5 py-2.5 cursor-pointer transition-colors">
+                <div className="min-w-0">
+                  <div className="text-[14px] font-medium text-[#f5f3ff]">Extra-large buttons & spacing</div>
+                  <div className="text-[12px] text-[#9aa5d4] leading-snug">Taller buttons and larger checkboxes across every screen.</div>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={state.accessibility.largeTargets}
+                  onChange={(e) => onUpdateAccessibility({ largeTargets: e.target.checked })}
+                  className="w-5 h-5 accent-[#6ff0b4] shrink-0 cursor-pointer"
+                />
+              </label>
+
+              <label className="flex items-center justify-between gap-3 bg-[#16204c]/55 hover:bg-[#1b275c]/65 border border-white/8 rounded-xl px-3.5 py-2.5 cursor-pointer transition-colors">
+                <div className="min-w-0">
+                  <div className="text-[14px] font-medium text-[#f5f3ff]">Left-handed layout</div>
+                  <div className="text-[12px] text-[#9aa5d4] leading-snug">Flips Star Finder zoom controls to the left side.</div>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={state.accessibility.leftHanded}
+                  onChange={(e) => onUpdateAccessibility({ leftHanded: e.target.checked })}
+                  className="w-5 h-5 accent-[#6ff0b4] shrink-0 cursor-pointer"
+                />
+              </label>
+
+              <label className="flex items-center justify-between gap-3 bg-[#16204c]/55 hover:bg-[#1b275c]/65 border border-white/8 rounded-xl px-3.5 py-2.5 cursor-pointer transition-colors">
+                <div className="min-w-0">
+                  <div className="text-[14px] font-medium text-[#f5f3ff]">Accidental-tap shield</div>
+                  <div className="text-[12px] text-[#9aa5d4] leading-snug">Ignores rapid double-taps caused by shaky hands.</div>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={state.accessibility.tapGuard}
+                  onChange={(e) => onUpdateAccessibility({ tapGuard: e.target.checked })}
+                  className="w-5 h-5 accent-[#6ff0b4] shrink-0 cursor-pointer"
+                />
+              </label>
+            </div>
           </div>
 
-          {/* Hearing / Audio Impairment */}
-          <div className="flex flex-col gap-2.5">
-            <h3 className="text-[16px] font-semibold text-[#f4f1ff] flex items-center gap-1.5">
-              <Ear className="w-4 h-4 text-[#ff99c8]" />
-              <span>Hearing & Sound Cues</span>
-            </h3>
-            <label className="flex items-center justify-between gap-2 bg-[#16204c]/55 border border-white/10 rounded-2xl px-3.5 py-2.5 cursor-pointer text-[14px]">
-              <span>Live sound & speech captions</span>
-              <input
-                type="checkbox"
-                checked={state.accessibility.captions}
-                onChange={(e) => onUpdateAccessibility({ captions: e.target.checked })}
-                className="w-5 h-5 accent-[#6ff0b4]"
-              />
-            </label>
-            <label className="flex items-center justify-between gap-2 bg-[#16204c]/55 border border-white/10 rounded-2xl px-3.5 py-2.5 cursor-pointer text-[14px]">
-              <span>Gentle border alert glow</span>
-              <input
-                type="checkbox"
-                checked={state.accessibility.visualAlerts}
-                onChange={(e) => onUpdateAccessibility({ visualAlerts: e.target.checked })}
-                className="w-5 h-5 accent-[#6ff0b4]"
-              />
-            </label>
-            <label className="flex items-center justify-between gap-2 bg-[#16204c]/55 border border-white/10 rounded-2xl px-3.5 py-2.5 cursor-pointer text-[14px]">
-              <span>Clear-speech slower pace</span>
-              <input
-                type="checkbox"
-                checked={state.accessibility.monoClearSpeech}
-                onChange={(e) => onUpdateAccessibility({ monoClearSpeech: e.target.checked })}
-                className="w-5 h-5 accent-[#6ff0b4]"
-              />
-            </label>
-            <label className="flex items-center justify-between gap-2 bg-[#16204c]/55 border border-white/10 rounded-2xl px-3.5 py-2.5 cursor-pointer text-[14px]">
-              <span>Haptic vibration cues</span>
-              <input
-                type="checkbox"
-                checked={state.accessibility.haptics}
-                onChange={(e) => onUpdateAccessibility({ haptics: e.target.checked })}
-                className="w-5 h-5 accent-[#6ff0b4]"
-              />
-            </label>
-            <label className="flex items-center justify-between gap-2 bg-[#16204c]/55 border border-white/10 rounded-2xl px-3.5 py-2.5 cursor-pointer text-[14px]">
-              <span>Visual-only (silent) mode</span>
-              <input
-                type="checkbox"
-                checked={state.accessibility.visualOnly}
-                onChange={(e) => {
-                  const v = e.target.checked;
-                  onUpdateAccessibility({ visualOnly: v, captions: v ? true : state.accessibility.captions });
-                  if (v) onUpdateAudio({ muted: true });
-                }}
-                className="w-5 h-5 accent-[#6ff0b4]"
-              />
-            </label>
+          {/* Group 2: Cognitive, Autism & Speech / AAC */}
+          <div className="bg-[#0d1433]/65 border border-white/10 rounded-2xl p-4 sm:p-5 flex flex-col gap-3">
+            <div className="flex items-start gap-3 pb-2 border-b border-white/8">
+              <div className="w-9 h-9 rounded-xl bg-[#a78bfa]/15 border border-[#a78bfa]/35 flex items-center justify-center shrink-0">
+                <Brain className="w-4 h-4 text-[#c4b5fd]" />
+              </div>
+              <div className="min-w-0">
+                <h3 className="text-[16px] font-semibold text-[#f5f3ff] leading-snug">Cognitive, Autism & Speech / AAC</h3>
+                <p className="text-[12px] text-[#9aa5d4] leading-snug">
+                  Calm pacing, fewer distractions, and visual-first guidance.
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-col gap-2">
+              <label className="flex items-center justify-between gap-3 bg-[#16204c]/55 hover:bg-[#1b275c]/65 border border-white/8 rounded-xl px-3.5 py-2.5 cursor-pointer transition-colors">
+                <div className="min-w-0">
+                  <div className="text-[14px] font-medium text-[#f5f3ff]">Ultra-simple / Low-clutter</div>
+                  <div className="text-[12px] text-[#9aa5d4] leading-snug">Hides extra hints and timers for calm, focused steps.</div>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={state.accessibility.lowClutter}
+                  onChange={(e) => onUpdateAccessibility({ lowClutter: e.target.checked })}
+                  className="w-5 h-5 accent-[#6ff0b4] shrink-0 cursor-pointer"
+                />
+              </label>
+
+              <label className="flex items-center justify-between gap-3 bg-[#16204c]/55 hover:bg-[#1b275c]/65 border border-white/8 rounded-xl px-3.5 py-2.5 cursor-pointer transition-colors">
+                <div className="min-w-0">
+                  <div className="text-[14px] font-medium text-[#f5f3ff]">Auto-read every step</div>
+                  <div className="text-[12px] text-[#9aa5d4] leading-snug">Speaks each mission step aloud automatically.</div>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={state.accessibility.autoReadSteps}
+                  onChange={(e) => onUpdateAccessibility({ autoReadSteps: e.target.checked })}
+                  className="w-5 h-5 accent-[#6ff0b4] shrink-0 cursor-pointer"
+                />
+              </label>
+
+              <label className="flex items-center justify-between gap-3 bg-[#16204c]/55 hover:bg-[#1b275c]/65 border border-white/8 rounded-xl px-3.5 py-2.5 cursor-pointer transition-colors">
+                <div className="min-w-0">
+                  <div className="text-[14px] font-medium text-[#f5f3ff]">Picture-first layout</div>
+                  <div className="text-[12px] text-[#9aa5d4] leading-snug">Oversized step icons with minimal extra text.</div>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={state.accessibility.pictureFirst}
+                  onChange={(e) => onUpdateAccessibility({ pictureFirst: e.target.checked })}
+                  className="w-5 h-5 accent-[#6ff0b4] shrink-0 cursor-pointer"
+                />
+              </label>
+
+              <label className="flex items-center justify-between gap-3 bg-[#16204c]/55 hover:bg-[#1b275c]/65 border border-white/8 rounded-xl px-3.5 py-2.5 cursor-pointer transition-colors">
+                <div className="min-w-0">
+                  <div className="text-[14px] font-medium text-[#f5f3ff]">Manual “Next” pace</div>
+                  <div className="text-[12px] text-[#9aa5d4] leading-snug">Waits until you tap Next Step instead of auto-advancing.</div>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={state.accessibility.manualNext}
+                  onChange={(e) => onUpdateAccessibility({ manualNext: e.target.checked })}
+                  className="w-5 h-5 accent-[#6ff0b4] shrink-0 cursor-pointer"
+                />
+              </label>
+            </div>
           </div>
 
-          {/* Motion & Sensory */}
-          <div className="flex flex-col gap-2.5">
-            <h3 className="text-[16px] font-semibold text-[#f4f1ff]">{tr(lang, 's_sens')}</h3>
-            <label className="flex items-center justify-between gap-2 bg-[#16204c]/55 border border-white/10 rounded-2xl px-3.5 py-2.5 cursor-pointer text-[14px]">
-              <span>{p(tr(lang, 's_mvd'))}</span>
+          {/* Group 3: Vision, Color & Light */}
+          <div className="bg-[#0d1433]/65 border border-white/10 rounded-2xl p-4 sm:p-5 flex flex-col gap-3">
+            <div className="flex items-start gap-3 pb-2 border-b border-white/8">
+              <div className="w-9 h-9 rounded-xl bg-[#7fd4ff]/15 border border-[#7fd4ff]/30 flex items-center justify-center shrink-0">
+                <Eye className="w-4 h-4 text-[#7fd4ff]" />
+              </div>
+              <div className="min-w-0">
+                <h3 className="text-[16px] font-semibold text-[#f5f3ff] leading-snug">Vision, Color & Light</h3>
+                <p className="text-[12px] text-[#9aa5d4] leading-snug">
+                  Support for low vision, colorblindness, dyslexia, and glare sensitivity.
+                </p>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <div className="flex flex-col gap-1">
+                <label className="text-[12px] font-medium text-[#b9c0e6]" htmlFor="cb-mode">Colorblind filter</label>
+                <select
+                  id="cb-mode"
+                  value={state.accessibility.colorBlindMode}
+                  onChange={(e) => onUpdateAccessibility({ colorBlindMode: e.target.value as ColorBlindMode })}
+                  className="select-glass w-full min-h-[42px] px-3.5 text-[14px] cursor-pointer"
+                >
+                  <option value="none">Standard colors</option>
+                  <option value="protanopia">Protanopia (Red-Weak)</option>
+                  <option value="deuteranopia">Deuteranopia (Green-Weak)</option>
+                  <option value="tritanopia">Tritanopia (Blue-Yellow)</option>
+                  <option value="achromatopsia">Monochrome (Grayscale)</option>
+                </select>
+              </div>
+
+              <div className="flex flex-col gap-1">
+                <label className="text-[12px] font-medium text-[#b9c0e6]" htmlFor="text-scale">Text size</label>
+                <select
+                  id="text-scale"
+                  value={state.accessibility.textScale}
+                  onChange={(e) => onUpdateAccessibility({ textScale: e.target.value as TextScale })}
+                  className="select-glass w-full min-h-[42px] px-3.5 text-[14px] cursor-pointer"
+                >
+                  <option value="normal">Normal (100%)</option>
+                  <option value="large">Large (112%)</option>
+                  <option value="xlarge">Extra Large (124%)</option>
+                </select>
+              </div>
+            </div>
+
+            <div className="flex flex-col gap-2">
+              <label className="flex items-center justify-between gap-3 bg-[#16204c]/55 hover:bg-[#1b275c]/65 border border-white/8 rounded-xl px-3.5 py-2.5 cursor-pointer transition-colors">
+                <div className="min-w-0">
+                  <div className="text-[14px] font-medium text-[#f5f3ff]">Warm amber anti-glare tint</div>
+                  <div className="text-[12px] text-[#9aa5d4] leading-snug">Softens blue light for migraines or evening routines.</div>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={state.accessibility.warmTint}
+                  onChange={(e) => onUpdateAccessibility({ warmTint: e.target.checked })}
+                  className="w-5 h-5 accent-[#6ff0b4] shrink-0 cursor-pointer"
+                />
+              </label>
+
+              <label className="flex items-center justify-between gap-3 bg-[#16204c]/55 hover:bg-[#1b275c]/65 border border-white/8 rounded-xl px-3.5 py-2.5 cursor-pointer transition-colors">
+                <div className="min-w-0">
+                  <div className="text-[14px] font-medium text-[#f5f3ff]">Solid cards (no blur)</div>
+                  <div className="text-[12px] text-[#9aa5d4] leading-snug">Crisp opaque panels for clearer reading and older phones.</div>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={state.accessibility.solidCards}
+                  onChange={(e) => onUpdateAccessibility({ solidCards: e.target.checked })}
+                  className="w-5 h-5 accent-[#6ff0b4] shrink-0 cursor-pointer"
+                />
+              </label>
+
+              <label className="flex items-center justify-between gap-3 bg-[#16204c]/55 hover:bg-[#1b275c]/65 border border-white/8 rounded-xl px-3.5 py-2.5 cursor-pointer transition-colors">
+                <div className="min-w-0">
+                  <div className="text-[14px] font-medium text-[#f5f3ff]">Reading focus spotlight</div>
+                  <div className="text-[12px] text-[#9aa5d4] leading-snug">Highlights the current step card to reduce visual strain.</div>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={state.accessibility.readingFocus}
+                  onChange={(e) => onUpdateAccessibility({ readingFocus: e.target.checked })}
+                  className="w-5 h-5 accent-[#6ff0b4] shrink-0 cursor-pointer"
+                />
+              </label>
+
+              <label className="flex items-center justify-between gap-3 bg-[#16204c]/55 hover:bg-[#1b275c]/65 border border-white/8 rounded-xl px-3.5 py-2.5 cursor-pointer transition-colors">
+                <div className="min-w-0">
+                  <div className="text-[14px] font-medium text-[#f5f3ff]">High contrast mode</div>
+                  <div className="text-[12px] text-[#9aa5d4] leading-snug">Pure black background with crisp white outlines.</div>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={state.accessibility.highContrast}
+                  onChange={(e) => onUpdateAccessibility({ highContrast: e.target.checked })}
+                  className="w-5 h-5 accent-[#6ff0b4] shrink-0 cursor-pointer"
+                />
+              </label>
+
+              <label className="flex items-center justify-between gap-3 bg-[#16204c]/55 hover:bg-[#1b275c]/65 border border-white/8 rounded-xl px-3.5 py-2.5 cursor-pointer transition-colors">
+                <div className="min-w-0">
+                  <div className="text-[14px] font-medium text-[#f5f3ff]">Dyslexia-friendly spacing</div>
+                  <div className="text-[12px] text-[#9aa5d4] leading-snug">Clearer sans font with wider letter and line spacing.</div>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={state.accessibility.dyslexiaFont}
+                  onChange={(e) => onUpdateAccessibility({ dyslexiaFont: e.target.checked })}
+                  className="w-5 h-5 accent-[#6ff0b4] shrink-0 cursor-pointer"
+                />
+              </label>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <label className="flex items-center justify-between gap-2.5 bg-[#16204c]/55 hover:bg-[#1b275c]/65 border border-white/8 rounded-xl px-3.5 py-2.5 cursor-pointer text-[14px] transition-colors">
+                  <span className="font-medium text-[#f5f3ff]">Bold button outlines</span>
+                  <input
+                    type="checkbox"
+                    checked={state.accessibility.boldOutlines}
+                    onChange={(e) => onUpdateAccessibility({ boldOutlines: e.target.checked })}
+                    className="w-5 h-5 accent-[#6ff0b4] shrink-0 cursor-pointer"
+                  />
+                </label>
+
+                <label className="flex items-center justify-between gap-2.5 bg-[#16204c]/55 hover:bg-[#1b275c]/65 border border-white/8 rounded-xl px-3.5 py-2.5 cursor-pointer text-[14px] transition-colors">
+                  <span className="font-medium text-[#f5f3ff]">Shape & border cues</span>
+                  <input
+                    type="checkbox"
+                    checked={state.accessibility.shapeLabels}
+                    onChange={(e) => onUpdateAccessibility({ shapeLabels: e.target.checked })}
+                    className="w-5 h-5 accent-[#6ff0b4] shrink-0 cursor-pointer"
+                  />
+                </label>
+              </div>
+            </div>
+          </div>
+
+          {/* Group 4: Hearing, Seizure & Motion */}
+          <div className="bg-[#0d1433]/65 border border-white/10 rounded-2xl p-4 sm:p-5 flex flex-col gap-3">
+            <div className="flex items-start gap-3 pb-2 border-b border-white/8">
+              <div className="w-9 h-9 rounded-xl bg-[#ff99c8]/15 border border-[#ff99c8]/30 flex items-center justify-center shrink-0">
+                <Ear className="w-4 h-4 text-[#ff99c8]" />
+              </div>
+              <div className="min-w-0">
+                <h3 className="text-[16px] font-semibold text-[#f5f3ff] leading-snug">Hearing, Seizure & Motion</h3>
+                <p className="text-[12px] text-[#9aa5d4] leading-snug">
+                  Captions, visual sound alerts, and stillness for motion sensitivity.
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-col gap-2">
+              <label className="flex items-center justify-between gap-3 bg-[#16204c]/55 hover:bg-[#1b275c]/65 border border-white/8 rounded-xl px-3.5 py-2.5 cursor-pointer transition-colors">
+                <div className="min-w-0">
+                  <div className="text-[14px] font-medium text-[#f5f3ff]">Vestibular / motion-sickness freeze</div>
+                  <div className="text-[12px] text-[#9aa5d4] leading-snug">Stops all animations, sliding, and background drift.</div>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={state.accessibility.vestibularSafe}
+                  onChange={(e) => onUpdateAccessibility({ vestibularSafe: e.target.checked })}
+                  className="w-5 h-5 accent-[#6ff0b4] shrink-0 cursor-pointer"
+                />
+              </label>
+
+              <label className="flex items-center justify-between gap-3 bg-[#16204c]/55 hover:bg-[#1b275c]/65 border border-white/8 rounded-xl px-3.5 py-2.5 cursor-pointer transition-colors">
+                <div className="min-w-0">
+                  <div className="text-[14px] font-medium text-[#f5f3ff]">Live sound & speech captions</div>
+                  <div className="text-[12px] text-[#9aa5d4] leading-snug">Shows spoken words and sound cues as readable text.</div>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={state.accessibility.captions}
+                  onChange={(e) => onUpdateAccessibility({ captions: e.target.checked })}
+                  className="w-5 h-5 accent-[#6ff0b4] shrink-0 cursor-pointer"
+                />
+              </label>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 py-0.5">
+                <div className="flex flex-col gap-1">
+                  <label className="text-[12px] font-medium text-[#b9c0e6]" htmlFor="caption-size">Caption size</label>
+                  <select
+                    id="caption-size"
+                    value={state.accessibility.captionSize}
+                    onChange={(e) => onUpdateAccessibility({ captionSize: e.target.value as CaptionSize })}
+                    className="select-glass w-full min-h-[42px] px-3.5 text-[14px] cursor-pointer"
+                  >
+                    <option value="normal">Normal</option>
+                    <option value="large">Large</option>
+                    <option value="xlarge">Extra Large</option>
+                  </select>
+                </div>
+
+                <div className="flex flex-col gap-1">
+                  <label className="text-[12px] font-medium text-[#b9c0e6]" htmlFor="caption-pos">Caption position</label>
+                  <select
+                    id="caption-pos"
+                    value={state.accessibility.captionPos}
+                    onChange={(e) => onUpdateAccessibility({ captionPos: e.target.value as CaptionPosition })}
+                    className="select-glass w-full min-h-[42px] px-3.5 text-[14px] cursor-pointer"
+                  >
+                    <option value="bottom">Bottom</option>
+                    <option value="top">Top</option>
+                  </select>
+                </div>
+              </div>
+
+              <label className="flex items-center justify-between gap-3 bg-[#16204c]/55 hover:bg-[#1b275c]/65 border border-white/8 rounded-xl px-3.5 py-2.5 cursor-pointer transition-colors">
+                <div className="min-w-0">
+                  <div className="text-[14px] font-medium text-[#f5f3ff]">Gentle border alert glow</div>
+                  <div className="text-[12px] text-[#9aa5d4] leading-snug">Soft screen-edge pulse when sound cues play.</div>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={state.accessibility.visualAlerts}
+                  onChange={(e) => onUpdateAccessibility({ visualAlerts: e.target.checked })}
+                  className="w-5 h-5 accent-[#6ff0b4] shrink-0 cursor-pointer"
+                />
+              </label>
+
+              <label className="flex items-center justify-between gap-3 bg-[#16204c]/55 hover:bg-[#1b275c]/65 border border-white/8 rounded-xl px-3.5 py-2.5 cursor-pointer transition-colors">
+                <div className="min-w-0">
+                  <div className="text-[14px] font-medium text-[#f5f3ff]">Clear-speech slower pace</div>
+                  <div className="text-[12px] text-[#9aa5d4] leading-snug">Slightly slower, crisp voice narration.</div>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={state.accessibility.monoClearSpeech}
+                  onChange={(e) => onUpdateAccessibility({ monoClearSpeech: e.target.checked })}
+                  className="w-5 h-5 accent-[#6ff0b4] shrink-0 cursor-pointer"
+                />
+              </label>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <label className="flex items-center justify-between gap-2.5 bg-[#16204c]/55 hover:bg-[#1b275c]/65 border border-white/8 rounded-xl px-3.5 py-2.5 cursor-pointer text-[14px] transition-colors">
+                  <span className="font-medium text-[#f5f3ff]">Haptic vibration cues</span>
+                  <input
+                    type="checkbox"
+                    checked={state.accessibility.haptics}
+                    onChange={(e) => onUpdateAccessibility({ haptics: e.target.checked })}
+                    className="w-5 h-5 accent-[#6ff0b4] shrink-0 cursor-pointer"
+                  />
+                </label>
+
+                <label className="flex items-center justify-between gap-2.5 bg-[#16204c]/55 hover:bg-[#1b275c]/65 border border-white/8 rounded-xl px-3.5 py-2.5 cursor-pointer text-[14px] transition-colors">
+                  <span className="font-medium text-[#f5f3ff]">Visual-only (silent)</span>
+                  <input
+                    type="checkbox"
+                    checked={state.accessibility.visualOnly}
+                    onChange={(e) => {
+                      const v = e.target.checked;
+                      onUpdateAccessibility({ visualOnly: v, captions: v ? true : state.accessibility.captions });
+                      if (v) onUpdateAudio({ muted: true });
+                    }}
+                    className="w-5 h-5 accent-[#6ff0b4] shrink-0 cursor-pointer"
+                  />
+                </label>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Fine-Grained Motion & Sensory Strip */}
+        <div className="pt-4 border-t border-white/10 flex flex-col gap-2.5">
+          <h3 className="text-[14px] font-semibold text-[#c3caeb] uppercase tracking-wider">
+            {tr(lang, 's_sens')}
+          </h3>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
+            <label className="flex items-center justify-between gap-2 bg-[#16204c]/55 border border-white/8 rounded-xl px-3.5 py-2.5 cursor-pointer text-[13px]">
+              <span className="leading-snug">{p(tr(lang, 's_mvd'))}</span>
               <input
                 type="checkbox"
-                checked={state.sensory.dwight && !state.accessibility.seizureSafe}
-                disabled={state.accessibility.seizureSafe}
+                checked={state.sensory.dwight && !state.accessibility.seizureSafe && !state.accessibility.vestibularSafe}
+                disabled={state.accessibility.seizureSafe || state.accessibility.vestibularSafe}
                 onChange={(e) => onUpdateSensory({ dwight: e.target.checked })}
-                className="w-5 h-5 accent-[#6ff0b4]"
+                className="w-5 h-5 accent-[#6ff0b4] shrink-0 cursor-pointer"
               />
             </label>
-            <label className="flex items-center justify-between gap-2 bg-[#16204c]/55 border border-white/10 rounded-2xl px-3.5 py-2.5 cursor-pointer text-[14px]">
-              <span>{tr(lang, 's_mvs')}</span>
+            <label className="flex items-center justify-between gap-2 bg-[#16204c]/55 border border-white/8 rounded-xl px-3.5 py-2.5 cursor-pointer text-[13px]">
+              <span className="leading-snug">{tr(lang, 's_mvs')}</span>
               <input
                 type="checkbox"
-                checked={state.sensory.sky && !state.accessibility.seizureSafe}
-                disabled={state.accessibility.seizureSafe}
+                checked={state.sensory.sky && !state.accessibility.seizureSafe && !state.accessibility.vestibularSafe}
+                disabled={state.accessibility.seizureSafe || state.accessibility.vestibularSafe}
                 onChange={(e) => onUpdateSensory({ sky: e.target.checked })}
-                className="w-5 h-5 accent-[#6ff0b4]"
+                className="w-5 h-5 accent-[#6ff0b4] shrink-0 cursor-pointer"
               />
             </label>
-            <label className="flex items-center justify-between gap-2 bg-[#16204c]/55 border border-white/10 rounded-2xl px-3.5 py-2.5 cursor-pointer text-[14px]">
-              <span>{tr(lang, 's_mvc')}</span>
+            <label className="flex items-center justify-between gap-2 bg-[#16204c]/55 border border-white/8 rounded-xl px-3.5 py-2.5 cursor-pointer text-[13px]">
+              <span className="leading-snug">{tr(lang, 's_mvc')}</span>
               <input
                 type="checkbox"
-                checked={state.sensory.constAnim && !state.accessibility.seizureSafe}
-                disabled={state.accessibility.seizureSafe}
+                checked={state.sensory.constAnim && !state.accessibility.seizureSafe && !state.accessibility.vestibularSafe}
+                disabled={state.accessibility.seizureSafe || state.accessibility.vestibularSafe}
                 onChange={(e) => onUpdateSensory({ constAnim: e.target.checked })}
-                className="w-5 h-5 accent-[#6ff0b4]"
+                className="w-5 h-5 accent-[#6ff0b4] shrink-0 cursor-pointer"
               />
             </label>
-            <label className="flex items-center justify-between gap-2 bg-[#16204c]/55 border border-white/10 rounded-2xl px-3.5 py-2.5 cursor-pointer text-[14px]">
-              <span>{tr(lang, 's_mvf')}</span>
+            <label className="flex items-center justify-between gap-2 bg-[#16204c]/55 border border-white/8 rounded-xl px-3.5 py-2.5 cursor-pointer text-[13px]">
+              <span className="leading-snug">{tr(lang, 's_mvf')}</span>
               <input
                 type="checkbox"
-                checked={state.sensory.flash && !state.accessibility.seizureSafe}
-                disabled={state.accessibility.seizureSafe}
+                checked={state.sensory.flash && !state.accessibility.seizureSafe && !state.accessibility.vestibularSafe}
+                disabled={state.accessibility.seizureSafe || state.accessibility.vestibularSafe}
                 onChange={(e) => onUpdateSensory({ flash: e.target.checked })}
-                className="w-5 h-5 accent-[#6ff0b4]"
+                className="w-5 h-5 accent-[#6ff0b4] shrink-0 cursor-pointer"
               />
             </label>
-            <label className="flex items-center justify-between gap-2 bg-[#16204c]/55 border border-white/10 rounded-2xl px-3.5 py-2.5 cursor-pointer text-[14px]">
-              <span>{tr(lang, 'r_th')}</span>
+            <label className="flex items-center justify-between gap-2 bg-[#16204c]/55 border border-white/8 rounded-xl px-3.5 py-2.5 cursor-pointer text-[13px]">
+              <span className="leading-snug">{tr(lang, 'r_th')}</span>
               <input
                 type="checkbox"
                 checked={state.sensory.starsBg}
                 onChange={(e) => onUpdateSensory({ starsBg: e.target.checked })}
-                className="w-5 h-5 accent-[#6ff0b4]"
+                className="w-5 h-5 accent-[#6ff0b4] shrink-0 cursor-pointer"
               />
             </label>
           </div>

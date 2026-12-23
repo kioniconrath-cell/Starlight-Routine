@@ -49,6 +49,14 @@ interface MissionRunnerProps {
   onJumpToStep: (idx: number) => void;
   onCompleteStep: () => void;
   onOpenGuide: () => void;
+  noHoldMode?: boolean;
+  tapGuard?: boolean;
+  readingFocus?: boolean;
+  lowClutter?: boolean;
+  autoReadSteps?: boolean;
+  pictureFirst?: boolean;
+  manualNext?: boolean;
+  vestibularSafe?: boolean;
 }
 
 const READ_IN_MS = 1400; // Gentle calm beat to avoid accidental instant spam-taps
@@ -103,12 +111,21 @@ export function MissionRunner({
   onJumpToStep,
   onCompleteStep,
   onOpenGuide,
+  noHoldMode = false,
+  tapGuard = false,
+  readingFocus = false,
+  lowClutter = false,
+  autoReadSteps = false,
+  pictureFirst = false,
+  manualNext = false,
+  vestibularSafe = false,
 }: MissionRunnerProps) {
   const [readReady, setReadReady] = useState(false);
   const [starsLit, setStarsLit] = useState(0); // 0..3 tap-friendly alternative
   const [holdPct, setHoldPct] = useState(0); // 0..100 press-and-hold charge
   const [isHolding, setIsHolding] = useState(false);
   const [celebrating, setCelebrating] = useState(false);
+  const [awaitingManualNext, setAwaitingManualNext] = useState(false);
   const [cheerMsg, setCheerMsg] = useState('');
   const [isReadingStep, setIsReadingStep] = useState(false);
 
@@ -122,6 +139,21 @@ export function MissionRunner({
   const holdMilestoneRef = useRef<number>(0);
   const completedLockRef = useRef(false);
   const advanceTimerRef = useRef<number | null>(null);
+  const lastTapRef = useRef<number>(0);
+  const autoReadKeyRef = useRef<string>('');
+  const onSpeakRef = useRef(onSpeakText);
+  onSpeakRef.current = onSpeakText;
+
+  const isLastStep = missionIdx + 1 >= totalSteps;
+  const calmMotion = reduceMotion || vestibularSafe;
+
+  const passTapGuard = useCallback(() => {
+    if (!tapGuard) return true;
+    const now = Date.now();
+    if (now - lastTapRef.current < 450) return false;
+    lastTapRef.current = now;
+    return true;
+  }, [tapGuard]);
 
   const fuelPct = totalSteps ? Math.round(((missionIdx + (celebrating ? 1 : 0)) / totalSteps) * 100) : 0;
 
@@ -144,6 +176,7 @@ export function MissionRunner({
     setStarsLit(0);
     setHoldPct(0);
     setCelebrating(false);
+    setAwaitingManualNext(false);
     setCheerMsg('');
     setReadReady(false);
     setIsReadingStep(false);
@@ -160,10 +193,20 @@ export function MissionRunner({
       setReadReady(true);
     }, READ_IN_MS);
 
+    let readTimer: number | undefined;
+    const stepKey = `${missionTitle}:${missionIdx}:${currentStep}`;
+    if (autoReadSteps && currentStep && autoReadKeyRef.current !== stepKey) {
+      autoReadKeyRef.current = stepKey;
+      readTimer = window.setTimeout(() => {
+        onSpeakRef.current(currentStep, 'happy', 3200);
+      }, 220);
+    }
+
     return () => {
       window.clearTimeout(readyTimer);
+      if (readTimer !== undefined) window.clearTimeout(readTimer);
     };
-  }, [missionIdx, missionTitle, currentStep, stopHold]);
+  }, [missionIdx, missionTitle, currentStep, stopHold, autoReadSteps]);
 
   useEffect(() => {
     return () => {
@@ -201,14 +244,19 @@ export function MissionRunner({
     setCheerMsg(pool[missionIdx % pool.length]);
     onPlaySfx('celesta');
 
-    const delay = reduceMotion ? 320 : CELEBRATE_MS;
+    if (manualNext) {
+      setAwaitingManualNext(true);
+      return;
+    }
+
+    const delay = calmMotion ? 320 : CELEBRATE_MS;
     advanceTimerRef.current = window.setTimeout(() => {
       onCompleteStep();
     }, delay);
-  }, [isTeensTrack, missionIdx, onCompleteStep, onPlaySfx, reduceMotion, stopHold]);
+  }, [isTeensTrack, missionIdx, onCompleteStep, onPlaySfx, calmMotion, manualNext, stopHold]);
 
   const handleStarTap = (starNumber: number) => {
-    if (!readReady || completedLockRef.current) return;
+    if (!readReady || completedLockRef.current || !passTapGuard()) return;
     const nextLit = Math.min(3, Math.max(starsLit + 1, starNumber === starsLit + 1 ? starNumber : starsLit + 1));
     setStarsLit(nextLit);
     setHoldPct(Math.round((nextLit / 3) * 100));
@@ -219,8 +267,13 @@ export function MissionRunner({
     }
   };
 
+  const handleSingleTapComplete = () => {
+    if (!readReady || completedLockRef.current || !passTapGuard()) return;
+    triggerStepComplete();
+  };
+
   const startHold = () => {
-    if (!readReady || completedLockRef.current) return;
+    if (noHoldMode || !readReady || completedLockRef.current || !passTapGuard()) return;
     setIsHolding(true);
     holdStartRef.current = performance.now();
     holdMilestoneRef.current = 0;
@@ -338,7 +391,11 @@ export function MissionRunner({
       </div>
 
       {/* Main Step Card */}
-      <div className="glass-card w-full p-5 sm:p-6 flex flex-col items-center gap-3 pop-in border border-white/15">
+      <div
+        className={`glass-card w-full p-5 sm:p-6 flex flex-col items-center gap-3 pop-in border border-white/15 ${
+          readingFocus ? 'reading-focus-target' : ''
+        }`}
+      >
         <div className="flex items-center justify-between w-full gap-2">
           <button
             type="button"
@@ -360,36 +417,51 @@ export function MissionRunner({
             <span>{isReadingStep ? 'Stop' : 'Read Step'}</span>
           </button>
 
-          <button
-            type="button"
-            onClick={onOpenGuide}
-            className="btn-glass px-3 py-1.5 min-h-[34px] text-[12px] font-medium cursor-pointer inline-flex items-center gap-1 text-[#c3caeb] whitespace-nowrap"
-          >
-            <HelpCircle className="w-3.5 h-3.5 text-[#ffd07d]" />
-            <span>How to Play</span>
-          </button>
+          {!lowClutter && (
+            <button
+              type="button"
+              onClick={onOpenGuide}
+              className="clutter-hide btn-glass px-3 py-1.5 min-h-[34px] text-[12px] font-medium cursor-pointer inline-flex items-center gap-1 text-[#c3caeb] whitespace-nowrap"
+            >
+              <HelpCircle className="w-3.5 h-3.5 text-[#ffd07d]" />
+              <span>How to Play</span>
+            </button>
+          )}
         </div>
 
-        <div className="text-[64px] sm:text-[72px] leading-none pt-1" aria-hidden="true">
+        <div
+          className={`${
+            pictureFirst ? 'text-[92px] sm:text-[108px] py-2' : 'text-[64px] sm:text-[72px] pt-1'
+          } leading-none`}
+          aria-hidden="true"
+        >
           {stepEmoji}
         </div>
-        <div className="text-[22px] sm:text-[26px] font-semibold text-[#f5f3ff] leading-tight">
+        <div className={`${pictureFirst ? 'text-[24px] sm:text-[28px]' : 'text-[22px] sm:text-[26px]'} font-semibold text-[#f5f3ff] leading-tight`}>
           {currentStep}
         </div>
-        <p className="text-[13px] text-[#bfc6e8] leading-snug max-w-sm">
-          {celebrating
-            ? cheerMsg
-            : !readReady
-              ? isTeensTrack
-                ? 'Take a moment to check your step—ready to power up in a sec.'
-                : 'Read or listen to your step first—then power up the stars!'
-              : isTeensTrack
-                ? 'Do this step, then hold the button—or tap all 3 stars—to log it.'
-                : 'Do this step in real life, then hold to charge—or tap all 3 stars!'}
-        </p>
+        {!pictureFirst && !lowClutter && (
+          <p className="clutter-hide text-[13px] text-[#bfc6e8] leading-snug max-w-sm">
+            {celebrating
+              ? cheerMsg
+              : !readReady
+                ? isTeensTrack
+                  ? 'Take a moment to check your step—ready to power up in a sec.'
+                  : 'Read or listen to your step first—then power up the stars!'
+                : noHoldMode
+                  ? 'Do this step, then tap once when ready.'
+                  : isTeensTrack
+                    ? 'Do this step, then hold the button—or tap all 3 stars—to log it.'
+                    : 'Do this step in real life, then hold to charge—or tap all 3 stars!'}
+          </p>
+        )}
+        {(pictureFirst || lowClutter) && celebrating && (
+          <p className="text-[16px] text-[#6ff0b4] font-semibold">{cheerMsg}</p>
+        )}
 
-        {/* Optional Calm Focus Timer (off by default, zero stress) */}
-        <div className="w-full pt-1 flex flex-col items-center gap-1.5">
+        {/* Optional Calm Focus Timer (off by default, zero stress, hidden in low-clutter mode) */}
+        {!lowClutter && (
+          <div className="clutter-hide w-full pt-1 flex flex-col items-center gap-1.5">
           <div className="flex flex-wrap items-center justify-center gap-1.5 text-[12px]">
             <span className="inline-flex items-center gap-1 text-[#9aa5d4] mr-0.5">
               <Clock className="w-3.5 h-3.5" />
@@ -433,91 +505,135 @@ export function MissionRunner({
               </div>
             </div>
           )}
-        </div>
+          </div>
+        )}
       </div>
 
       {/* Playful, Spam-Proof, Zero-Stress Completion Controls */}
       <div className="w-full max-w-md flex flex-col items-center gap-3 pt-0.5">
-        {/* Tap-Friendly 3 Star Bubbles */}
-        <div
-          className="flex items-center justify-center gap-3"
-          role="group"
-          aria-label="Tap 3 stars to complete this step"
-        >
-          {[1, 2, 3].map((num) => {
-            const lit = starsLit >= num || celebrating;
-            return (
-              <button
-                key={num}
-                type="button"
-                disabled={!readReady || celebrating}
-                onClick={() => handleStarTap(num)}
-                aria-label={`Light up star ${num} of 3`}
-                aria-pressed={lit}
-                className={`w-12 h-12 rounded-full flex items-center justify-center transition-all select-none ${
-                  !readReady
-                    ? 'bg-white/5 border border-white/10 text-white/25 cursor-default'
-                    : lit
-                      ? 'bg-[#ffc060]/30 border-2 border-[#ffc060] text-[#ffd07d] scale-105 shadow-[0_0_16px_rgba(255,192,96,0.35)] cursor-pointer'
-                      : 'bg-[#141d46]/75 border border-white/25 text-[#c3caeb] hover:border-[#ffc060]/70 hover:text-[#ffd07d] cursor-pointer active:scale-95'
-                }`}
-              >
-                <Star className={`w-6 h-6 ${lit ? 'fill-[#ffc060]' : ''}`} />
-              </button>
-            );
-          })}
-        </div>
+        {/* Tap-Friendly 3 Star Bubbles (hidden in simplified Single-Tap/No-Hold mode) */}
+        {!noHoldMode && !awaitingManualNext && (
+          <div
+            className="flex items-center justify-center gap-3"
+            role="group"
+            aria-label="Tap 3 stars to complete this step"
+          >
+            {[1, 2, 3].map((num) => {
+              const lit = starsLit >= num || celebrating;
+              return (
+                <button
+                  key={num}
+                  type="button"
+                  disabled={!readReady || celebrating}
+                  onClick={() => handleStarTap(num)}
+                  aria-label={`Light up star ${num} of 3`}
+                  aria-pressed={lit}
+                  className={`w-12 h-12 rounded-full flex items-center justify-center transition-all select-none ${
+                    !readReady
+                      ? 'bg-white/5 border border-white/10 text-white/25 cursor-default'
+                      : lit
+                        ? 'bg-[#ffc060]/30 border-2 border-[#ffc060] text-[#ffd07d] scale-105 shadow-[0_0_16px_rgba(255,192,96,0.35)] cursor-pointer'
+                        : 'bg-[#141d46]/75 border border-white/25 text-[#c3caeb] hover:border-[#ffc060]/70 hover:text-[#ffd07d] cursor-pointer active:scale-95'
+                  }`}
+                >
+                  <Star className={`w-6 h-6 ${lit ? 'fill-[#ffc060]' : ''}`} />
+                </button>
+              );
+            })}
+          </div>
+        )}
 
-        {/* Big Hold-to-Charge Button */}
-        <button
-          type="button"
-          disabled={!readReady || celebrating}
-          onPointerDown={startHold}
-          onPointerUp={stopHold}
-          onPointerLeave={stopHold}
-          onPointerCancel={stopHold}
-          onKeyDown={(e) => {
-            if (e.key === ' ' || e.key === 'Enter') {
-              e.preventDefault();
-              handleStarTap(starsLit + 1);
-            }
-          }}
-          className={`relative overflow-hidden min-h-[58px] w-full max-w-[320px] rounded-full font-semibold text-[18px] sm:text-[19px] px-6 py-3.5 select-none transition-all border ${
-            celebrating
-              ? 'bg-[#6ff0b4] text-[#062118] border-[#98f7ca] shadow-[0_8px_24px_rgba(111,240,180,0.35)]'
-              : !readReady
-                ? 'bg-[#1a224e]/75 text-[#b9c0e6] border-white/15 cursor-default'
-                : 'bg-[#212b5c]/85 text-[#f5f3ff] border-[#ffc060]/70 shadow-[0_8px_22px_rgba(255,180,70,0.18)] cursor-pointer active:scale-[0.985]'
-          }`}
-        >
-          {/* Live charging meter fill */}
-          {!celebrating && (
-            <span
-              aria-hidden="true"
-              className="absolute inset-y-0 left-0 transition-[width] duration-75"
-              style={{
-                width: `${holdPct}%`,
-                background: 'linear-gradient(90deg, rgba(255,192,96,0.45), rgba(111,240,180,0.65))',
-              }}
-            />
-          )}
-          <span className="relative z-10 inline-flex items-center justify-center gap-2">
+        {/* Primary Action: Manual Next, Single-Tap Complete, or Hold-to-Charge */}
+        {awaitingManualNext ? (
+          <button
+            type="button"
+            onClick={() => {
+              if (!passTapGuard()) return;
+              setAwaitingManualNext(false);
+              onCompleteStep();
+            }}
+            className="btn-mint min-h-[60px] w-full max-w-[320px] text-[19px] sm:text-[20px] px-7 py-3.5 cursor-pointer inline-flex items-center justify-center gap-2"
+          >
             <Sparkles className="w-5 h-5 shrink-0" />
-            <span>
-              {celebrating
-                ? cheerMsg
+            <span>{isLastStep ? 'Finish Mission!' : 'Next Step →'}</span>
+          </button>
+        ) : noHoldMode ? (
+          <button
+            type="button"
+            disabled={!readReady || celebrating}
+            onClick={handleSingleTapComplete}
+            className={`relative overflow-hidden min-h-[60px] w-full max-w-[320px] rounded-full font-semibold text-[18px] sm:text-[19px] px-6 py-3.5 select-none transition-all border ${
+              celebrating
+                ? 'bg-[#6ff0b4] text-[#062118] border-[#98f7ca] shadow-[0_8px_24px_rgba(111,240,180,0.35)]'
                 : !readReady
-                  ? 'Getting step ready…'
-                  : isHolding
-                    ? 'Keep holding to launch…'
-                    : starsLit > 0
-                      ? `${starsLit}/3 stars — tap or hold!`
-                      : isTeensTrack
-                        ? 'Hold to Log Step'
-                        : 'Hold to Charge Star!'}
+                  ? 'bg-[#1a224e]/75 text-[#b9c0e6] border-white/15 cursor-default'
+                  : 'btn-primary cursor-pointer'
+            }`}
+          >
+            <span className="relative z-10 inline-flex items-center justify-center gap-2">
+              <Sparkles className="w-5 h-5 shrink-0" />
+              <span>
+                {celebrating
+                  ? cheerMsg
+                  : !readReady
+                    ? 'Getting step ready…'
+                    : isTeensTrack
+                      ? 'Complete Step'
+                      : 'Done! Tap Once'}
+              </span>
             </span>
-          </span>
-        </button>
+          </button>
+        ) : (
+          <button
+            type="button"
+            disabled={!readReady || celebrating}
+            onPointerDown={startHold}
+            onPointerUp={stopHold}
+            onPointerLeave={stopHold}
+            onPointerCancel={stopHold}
+            onKeyDown={(e) => {
+              if (e.key === ' ' || e.key === 'Enter') {
+                e.preventDefault();
+                handleStarTap(starsLit + 1);
+              }
+            }}
+            className={`relative overflow-hidden min-h-[58px] w-full max-w-[320px] rounded-full font-semibold text-[18px] sm:text-[19px] px-6 py-3.5 select-none transition-all border ${
+              celebrating
+                ? 'bg-[#6ff0b4] text-[#062118] border-[#98f7ca] shadow-[0_8px_24px_rgba(111,240,180,0.35)]'
+                : !readReady
+                  ? 'bg-[#1a224e]/75 text-[#b9c0e6] border-white/15 cursor-default'
+                  : 'bg-[#212b5c]/85 text-[#f5f3ff] border-[#ffc060]/70 shadow-[0_8px_22px_rgba(255,180,70,0.18)] cursor-pointer active:scale-[0.985]'
+            }`}
+          >
+            {/* Live charging meter fill */}
+            {!celebrating && (
+              <span
+                aria-hidden="true"
+                className="absolute inset-y-0 left-0 transition-[width] duration-75"
+                style={{
+                  width: `${holdPct}%`,
+                  background: 'linear-gradient(90deg, rgba(255,192,96,0.45), rgba(111,240,180,0.65))',
+                }}
+              />
+            )}
+            <span className="relative z-10 inline-flex items-center justify-center gap-2">
+              <Sparkles className="w-5 h-5 shrink-0" />
+              <span>
+                {celebrating
+                  ? cheerMsg
+                  : !readReady
+                    ? 'Getting step ready…'
+                    : isHolding
+                      ? 'Keep holding to launch…'
+                      : starsLit > 0
+                        ? `${starsLit}/3 stars — tap or hold!`
+                        : isTeensTrack
+                          ? 'Hold to Log Step'
+                          : 'Hold to Charge Star!'}
+              </span>
+            </span>
+          </button>
+        )}
 
         {/* Gentle navigation controls */}
         <div className="flex flex-wrap items-center justify-center gap-2.5 pt-1">
