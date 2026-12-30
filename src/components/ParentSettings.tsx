@@ -49,6 +49,7 @@ import {
 } from '../types';
 import { MascotStylePicker } from './MascotStylePicker';
 import { FamilyFeedbackCard } from './FamilyFeedbackCard';
+import { OwnerAnalyticsCard } from './OwnerAnalyticsCard';
 import { fmt, personalizeText, tr } from '../data/i18n';
 import { MISSION_CATEGORIES, getAgesForTrack } from '../data/missions';
 import { AMB_STYLES, MUSIC_STYLES, STUDIO_VOICES, VOICE_STYLES } from '../utils/storage';
@@ -1908,6 +1909,9 @@ export function ParentSettings({
           </div>
         )}
       </div>
+
+      {/* OWNER-ONLY: Private App User Counts (strictly hidden for all other users) */}
+      <OwnerAnalyticsCard user={user} />
 
       {/* ROW 5: Parent-Only Feedback & Comments */}
       <FamilyFeedbackCard user={user} />

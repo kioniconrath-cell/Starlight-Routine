@@ -48,7 +48,7 @@ import { AGE_TRACKS, GROWTH_WORLDS, OUTFIT_CATALOG, getTrackForAge, stageForMiss
 import { clearSavedState, defaultState, getMascotName, getMascotTitle, loadState, saveState } from './utils/storage';
 import { randomBlob } from './utils/dwightMath';
 import { SfxKind, spaceAudio } from './utils/audio';
-import { auth, loadCloudSettings, saveCloudSettings, testConnection } from './lib/firebase';
+import { auth, loadCloudSettings, recordDailyPresence, saveCloudSettings, testConnection } from './lib/firebase';
 import { AccessibilityFilters } from './components/AccessibilityFilters';
 import { SkyBackground } from './components/SkyBackground';
 import { DwightCanvas } from './components/DwightCanvas';
@@ -216,6 +216,18 @@ export default function App() {
     });
     return () => unsub();
   }, []);
+
+  // Privacy-safe once-per-day check-in (zero PII; deduplicated in localStorage)
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      void recordDailyPresence({
+        isSignedIn: Boolean(user),
+        lang: lang.code,
+        track: appState.ageTrack,
+      });
+    }, 1500);
+    return () => window.clearTimeout(timer);
+  }, [user, lang.code, appState.ageTrack]);
 
   // Persist local state
   useEffect(() => {

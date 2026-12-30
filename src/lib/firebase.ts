@@ -21,6 +21,7 @@ import {
   doc,
   getDoc,
   getDocFromServer,
+  getCountFromServer,
   getDocs,
   getFirestore,
   limit,
@@ -28,6 +29,7 @@ import {
   query,
   serverTimestamp,
   setDoc,
+  updateDoc,
   where,
 } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
@@ -356,3 +358,175 @@ export async function deleteFamilyFeedback(feedbackId: string): Promise<void> {
   }
 }
 
+const VISITOR_ID_KEY = 'starlight_visitor_id_v1';
+const PRESENCE_PING_KEY = 'starlight_presence_ping_v1';
+const PRESENCE_CREATED_KEY = 'starlight_presence_created_v1';
+
+function getOrCreateAnonymousVisitorId(): string {
+  try {
+    const existing = localStorage.getItem(VISITOR_ID_KEY);
+    if (existing && /^[a-zA-Z0-9_-]{16,64}$/.test(existing)) {
+      return existing;
+    }
+    const bytes = new Uint8Array(12);
+    crypto.getRandomValues(bytes);
+    const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+    const nextId = `v_${hex}`;
+    localStorage.setItem(VISITOR_ID_KEY, nextId);
+    return nextId;
+  } catch {
+    return '';
+  }
+}
+
+function utcDayKey(offsetDays = 0): string {
+  const d = new Date(Date.now() + offsetDays * 86400000);
+  return d.toISOString().slice(0, 10);
+}
+
+/**
+ * Privacy-safe daily anonymous check-in (at most 1 lightweight write/day/device).
+ * Stores zero email, name, IP, or device fingerprint.
+ */
+export async function recordDailyPresence(opts: {
+  isSignedIn: boolean;
+  lang: string;
+  track: '3-8' | '9-16';
+}): Promise<void> {
+  if (typeof window === 'undefined') return;
+  const visitorId = getOrCreateAnonymousVisitorId();
+  if (!visitorId) return;
+
+  const dayKey = utcDayKey(0);
+  const safeLang = (opts.lang || 'en').slice(0, 12);
+  const safeTrack: '3-8' | '9-16' = opts.track === '9-16' ? '9-16' : '3-8';
+  const signedFlag = Boolean(opts.isSignedIn && auth.currentUser);
+  const signature = `${dayKey}|${signedFlag ? 1 : 0}|${safeTrack}|${safeLang}`;
+
+  try {
+    if (localStorage.getItem(PRESENCE_PING_KEY) === signature) {
+      return; // Already recorded today with same state (0 writes)
+    }
+  } catch {
+    // Continue gracefully
+  }
+
+  const ref = doc(db, 'presence', visitorId);
+  let alreadyCreated = false;
+  try {
+    alreadyCreated = localStorage.getItem(PRESENCE_CREATED_KEY) === '1';
+  } catch {
+    alreadyCreated = false;
+  }
+
+  try {
+    if (alreadyCreated) {
+      try {
+        await updateDoc(ref, {
+          dayKey,
+          isSignedIn: signedFlag,
+          lang: safeLang,
+          track: safeTrack,
+          updatedAt: serverTimestamp(),
+        });
+      } catch (err) {
+        const code = (err as { code?: string })?.code || '';
+        if (code === 'not-found' || code === 'permission-denied') {
+          await setDoc(ref, {
+            visitorId,
+            dayKey,
+            isSignedIn: signedFlag,
+            lang: safeLang,
+            track: safeTrack,
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          });
+        } else {
+          throw err;
+        }
+      }
+    } else {
+      await setDoc(ref, {
+        visitorId,
+        dayKey,
+        isSignedIn: signedFlag,
+        lang: safeLang,
+        track: safeTrack,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+
+    try {
+      localStorage.setItem(PRESENCE_CREATED_KEY, '1');
+      localStorage.setItem(PRESENCE_PING_KEY, signature);
+    } catch {
+      // Ignore storage errors
+    }
+  } catch {
+    // Silent best-effort check-in so offline families never see an error
+  }
+}
+
+export interface OwnerUserStats {
+  totalDevices: number;
+  activeToday: number;
+  active7Days: number;
+  signedInDevices: number;
+  recentSampleSize: number;
+  trackExplorers: number;
+  trackCrew: number;
+  topLangs: { lang: string; count: number }[];
+  checkedAtMs: number;
+}
+
+export async function loadOwnerUserStats(user: User): Promise<OwnerUserStats> {
+  if (!isAdminUser(user)) {
+    throw new Error('Owner access only.');
+  }
+  const path = 'presence';
+  const today = utcDayKey(0);
+  const weekAgo = utcDayKey(-6);
+  const col = collection(db, path);
+
+  try {
+    const [totalSnap, todaySnap, weekSnap, signedSnap, recentSnap] = await Promise.all([
+      getCountFromServer(col),
+      getCountFromServer(query(col, where('dayKey', '==', today))),
+      getCountFromServer(query(col, where('dayKey', '>=', weekAgo))),
+      getCountFromServer(query(col, where('isSignedIn', '==', true))),
+      getDocs(query(col, orderBy('updatedAt', 'desc'), limit(25))),
+    ]);
+
+    let trackExplorers = 0;
+    let trackCrew = 0;
+    const langMap = new Map<string, number>();
+
+    recentSnap.docs.forEach((d) => {
+      const data = d.data() as Record<string, unknown>;
+      if (data.track === '9-16') trackCrew += 1;
+      else trackExplorers += 1;
+      const code = typeof data.lang === 'string' && data.lang ? data.lang.toUpperCase() : 'EN';
+      langMap.set(code, (langMap.get(code) || 0) + 1);
+    });
+
+    const topLangs = Array.from(langMap.entries())
+      .map(([lang, count]) => ({ lang, count }))
+      .sort((a, b) => b.count - a.count)
+      .slice(0, 5);
+
+    return {
+      totalDevices: totalSnap.data().count,
+      activeToday: todaySnap.data().count,
+      active7Days: weekSnap.data().count,
+      signedInDevices: signedSnap.data().count,
+      recentSampleSize: recentSnap.size,
+      trackExplorers,
+      trackCrew,
+      topLangs,
+      checkedAtMs: Date.now(),
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
